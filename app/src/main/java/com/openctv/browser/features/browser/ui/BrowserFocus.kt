@@ -37,6 +37,7 @@ class BrowserFocus(
  *   Compose et lui donne le focus Android.
  * - Un écran d'erreur ou d'avertissement qui disparaît (« Retour en sécurité », Retour, Réessayer) rend le focus à la
  *   page (ou à la barre) : son bouton le détenait et ne le donne à personne en disparaissant.
+ * - Une WebView remplacée (moteur de rendu mort) emporte le focus : la neuve le reprend si elle est à l'écran.
  * - Filet : si plus rien n'a le focus quand une touche arrive, `FocusRescue` (Activity) le rend à la page.
  * - La page = la WebView, ou le bouton Réessayer quand une erreur la remplace.
  */
@@ -63,6 +64,14 @@ internal fun rememberBrowserFocus(
         withFrameNanos { }
         focusToolbarOr(focus.address)
     }
+    // WebView remplacée page affichée (rechargement au retour de l'arrière-plan). Sinon rien à déplacer : l'écran
+    // d'erreur ou d'avertissement, la barre ou la surcouche garde le focus. Après un cadre : la neuve est attachée.
+    OnChanged(webView) {
+        withFrameNanos { }
+        val current = viewModel.layers.value
+        val isPageFocusOwner = !current.isOverlayOpen && !current.isInterfaceMode && viewModel.pageState.value !is PageState.Error
+        if (isPageFocusOwner) webView.requestFocus()
+    }
     // Sortie du plein écran : retour au menu ouvert, sinon à la page (ou à la barre).
     AfterClosed(layers.isFullscreen) {
         val isMenuOpen = viewModel.layers.value.isMenuOpen
@@ -81,7 +90,8 @@ internal fun rememberBrowserFocus(
 
     val rescue = LocalFocusRescue.current
     if (rescue != null) {
-        DisposableEffect(rescue) {
+        // Réinscrit avec la WebView neuve : sinon le filet rendrait le focus à celle qu'elle remplace, détruite.
+        DisposableEffect(rescue, webView) {
             val rescuer = object : PageFocusRescuer {
                 override fun isFocusLost(): Boolean = !focus.hasFocus
 

@@ -27,6 +27,7 @@ internal class PointerInjector(private val webView: PointerAwareWebView) {
 
     /** Clic : `DOWN` puis `UP`, au point donné par le contrôleur. */
     fun inject(event: PointerEvent) {
+        if (webView.isRendererGone) return
         val now = SystemClock.uptimeMillis()
         val action = when (event.action) {
             PointerAction.Down -> MotionEvent.ACTION_DOWN.also { downTime = now }

@@ -2,6 +2,7 @@ package com.openctv.browser.core.webview
 
 import android.graphics.Bitmap
 import android.net.http.SslError
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -39,6 +40,17 @@ class SecureWebViewClient(
 
     private val guard = PageSecurityGuard(securityExceptions)
 
+    /** Les événements de la page encore en file après la mort de son moteur sont ignorés : ils la rouvriraient. */
+    private var isRendererGone = false
+
+    /** Toujours `true` : `false` laisserait Android fermer toute l'app avec le moteur. L'écran décide de la suite. */
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        isRendererGone = true
+        (view as? PointerAwareWebView)?.onRendererGone()
+        listener.onRendererGone()
+        return true
+    }
+
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val requestUrl = request.url.toString()
         return when (val decision = guard.navigationOf(requestUrl, request.isForMainFrame)) {
@@ -58,6 +70,7 @@ class SecureWebViewClient(
     }
 
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        if (isRendererGone) return
         val check = guard.checkShownPage(url) { CertificateDetails.of(view.certificate).fingerprint }
         if (check is ShownPageCheck.HttpNotAllowed) {
             // Arrivée sans décision (historique, POST…) : la page ne va pas plus loin, l'avertissement la remplace.
@@ -73,11 +86,13 @@ class SecureWebViewClient(
     }
 
     override fun onPageCommitVisible(view: WebView, url: String) {
+        if (isRendererGone) return
         listener.onPageCommitVisible(url)
         applyStyle(view, url)
     }
 
     override fun onPageFinished(view: WebView, url: String) {
+        if (isRendererGone) return
         listener.onPageFinished(url)
         applyStyle(view, url)
         // Le certificat de la page n'est pas forcément connu dès onPageStarted : seconde vérification.
@@ -109,10 +124,12 @@ class SecureWebViewClient(
     }
 
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+        if (isRendererGone) return
         listener.onUrlChanged(url, view.canGoBack(), view.canGoForward())
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        if (isRendererGone) return
         if (request.isForMainFrame) {
             cosmeticStyle.onMainFrameBlocked(request.url.toString())
             listener.onLoadError(WebLoadError(request.url.toString(), loadErrorCauseOf(error.errorCode)))

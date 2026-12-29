@@ -109,8 +109,13 @@ object PagePermissionPolicy {
     fun shouldGrant(resource: String): Boolean = false
 }
 
-/** Cause d'un échec de chargement de la page principale. */
-enum class LoadErrorCause { Unreachable, InvalidCertificate, Unknown }
+/** Cause d'un échec de la page principale. */
+enum class LoadErrorCause {
+    Unreachable, InvalidCertificate, Unknown,
+
+    /** La page s'est arrêtée : son moteur de rendu a planté, ou Android l'a tué faute de RAM. */
+    RendererGone,
+}
 
 /** [warning] : avertissement de sécurité que l'utilisateur peut choisir de contourner (HTTP, certificat invalide). */
 data class WebLoadError(val url: String?, val cause: LoadErrorCause, val warning: SecurityWarning? = null)
