@@ -15,16 +15,21 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
-/** Historique en mémoire ; [failure] non nul : l'effacement échoue avec ce message. */
+/**
+ * Historique en mémoire ; [failure] non nul : l'effacement échoue avec ce message ; [clearGate] non nul : il attend qu'il
+ * soit complété (effacement en cours).
+ */
 class FakeHistory(vararg urls: String) : HistoryContract {
     val entries = MutableStateFlow(urls.mapIndexed { index, url -> HistoryEntry(index.toLong(), url, "", Instant.EPOCH) })
     var failure: String? = null
+    var clearGate: CompletableDeferred<Unit>? = null
 
     override fun getEntries(): Flow<Resource<List<HistoryEntry>>> = entries.map { Resource.Success(it) }
 
     override suspend fun remove(id: Long): Resource<Unit> = Resource.Success(Unit)
 
     override suspend fun clear(): Resource<Unit> {
+        clearGate?.await()
         failure?.let { return Resource.Error(it) }
         entries.value = emptyList()
         return Resource.Success(Unit)

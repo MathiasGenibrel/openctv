@@ -176,6 +176,26 @@ class ClearBrowsingDataTest {
     }
 
     @Test
+    fun `Given Clear all was confirmed on the history screen When the user leaves it at once Then the last page is still forgotten`() = runTest {
+        // Given
+        val gate = CompletableDeferred<Unit>()
+        history.clearGate = gate
+        val settings = settings()
+        val clear = clearData(settings)
+        val request = launch { clear.clearHistory() }
+        runCurrent()
+
+        // When
+        request.cancel()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        // Then
+        assertThat(history.entries.value).isEmpty()
+        assertThat(settings.launchUrl()).isNull()
+    }
+
+    @Test
     fun `Given a history and recent searches When everything is cleared Then both counts drop to zero`() = runTest {
         // Given
         val clear = clearData()

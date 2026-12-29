@@ -87,6 +87,38 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun `Given an address typed with a password When the user validates Then the site opens without it and nothing is remembered`() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.events.test {
+            viewModel.onQueryChange("http://admin:motdepasse@192.168.1.1/")
+            viewModel.onSubmit()
+
+            assertThat(awaitItem()).isEqualTo(SearchEvent.Open("http://192.168.1.1/"))
+        }
+        coVerify(exactly = 0) { recents.record(any()) }
+    }
+
+    @Test
+    fun `Given an unreadable address with a password When the user validates Then nothing is searched or remembered and the problem is shown`() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            viewModel.events.test {
+                viewModel.onQueryChange("http://admin:mot de passe@192.168.1.1/")
+                viewModel.onSubmit()
+
+                expectNoEvents()
+            }
+            assertThat(expectMostRecentItem().problem).isEqualTo(SearchProblem.NotAnAddress)
+
+            viewModel.onQueryChange("arte")
+            assertThat(expectMostRecentItem().problem).isNull()
+        }
+        coVerify(exactly = 0) { recents.record(any()) }
+    }
+
+    @Test
     fun `Given Google When the user validates words Then the Google results open and the search is remembered`() = runTest {
         storedSettings.value = Resource.Success(Settings(searchEngine = SearchEngine.Google))
         val viewModel = viewModel()
@@ -178,6 +210,16 @@ class SearchViewModelTest {
             assertThat(awaitItem()).isEqualTo(SearchEvent.Close)
         }
         coVerify { bookmarks.add("https://www.wikipedia.org", "wikipedia.org") }
+    }
+
+    @Test
+    fun `Given add bookmark mode When the address holds a password Then the favorite is saved without it`() = runTest {
+        val viewModel = viewModel(SearchMode.AddBookmark)
+
+        viewModel.onQueryChange("admin:motdepasse@nas.local")
+        viewModel.onSubmit()
+
+        coVerify { bookmarks.add("http://nas.local", "nas.local") }
     }
 
     @Test

@@ -2,16 +2,21 @@ package com.openctv.browser.features.search.domain
 
 import com.openctv.browser.core.security.isHttpByDefaultHost
 import com.openctv.browser.features.settings.domain.SearchEngine
+import java.net.URI
 
 /**
  * Décide si la saisie est une adresse ou une recherche. Pur et local : rien n'est envoyé au réseau.
  *
- * - `https://…` / `http://…` : adresse telle quelle ;
+ * - `https://…` / `http://…` : adresse telle quelle, sans ses identifiants éventuels ;
  * - `arte.tv`, `arte.tv/replay` : adresse, ouverte en `https` ;
  * - `localhost`, `localhost:8080`, IPv4 (`192.168.1.10:3000`), noms de réseau privé (`gitlab.tools.internal`,
- *   `.local`, `.lan`, `.home`, `.home.arpa`, `.localdomain`) : adresse, ouverte en `http` (pas de TLS en local) ;
- * - tout le reste (mots, espaces, autres schémas comme `javascript:` ou `file://`) : recherche.
+ *   `.local`, `.lan`, `.home`, `.home.arpa`, `.localdomain`), IPv6 entre crochets (`[fd00::1]:8080`) : adresse,
+ *   ouverte en `http` (pas de TLS en local) ;
+ * - `admin:secret@nas.local` : adresse, sans ses identifiants ;
+ * - saisie illisible qui peut contenir un mot de passe (`http://admin:a/b@nas/`) : [ResolvedInput.Invalid] ;
+ * - tout le reste (mots, espaces, `nom@exemple.com`, autres schémas comme `javascript:` ou `file://`) : recherche.
  *
+ * Des identifiants tapés ne quittent donc jamais la saisie : ni ouverts, ni affichés, ni cherchés, ni mémorisés.
  * Seuls `http`/`https` sont donc jamais produits.
  */
 object InputResolver {
@@ -26,6 +31,7 @@ object InputResolver {
         if (input.isEmpty()) return null
         val address = asAddress(input)
         if (address != null) return ResolvedInput.Url(address)
+        if (mayHoldCredentials(input)) return ResolvedInput.Invalid
         val query = input.replace(Whitespace, " ")
         return ResolvedInput.Search(query, engine.searchUrl(query))
     }
@@ -38,19 +44,50 @@ object InputResolver {
         if (scheme != null) return asExplicitWebAddress(input, scheme)
 
         val authority = authorityOf(input)
-        val host = hostOf(authority) ?: return null
+        val site = if (hasCredentials(authority)) withoutCredentials(authority) else authority
+        val host = hostOf(site) ?: return null
         val isLocal = isHttpByDefaultHost(host)
         val defaultScheme = if (isLocal) "http" else "https"
-        return "$defaultScheme://$input"
+        return "$defaultScheme://$site${input.substring(authority.length)}"
     }
 
     private fun asExplicitWebAddress(input: String, scheme: MatchResult): String? {
         val isWebScheme = scheme.groupValues[1].lowercase() in WebSchemes
         if (!isWebScheme) return null
-        val authority = authorityOf(input.substring(scheme.range.last + 1))
-        val hasHost = authority.isNotEmpty() && '@' !in authority && hostOf(authority, lenient = true) != null
-        return if (hasHost) input else null
+        val address = input.substring(scheme.range.last + 1)
+        val authority = authorityOf(address)
+        val site = withoutCredentials(authority)
+        val hasHost = hostOf(site, lenient = true) != null
+        return if (hasHost) "${scheme.value}$site${address.substring(authority.length)}" else null
     }
+
+    /**
+     * Saisie qui n'est pas une adresse, mais dont une partie peut être un mot de passe : `http://admin:mot de passe@nas/`,
+     * `http://admin:a/b@nas/` (le `/` coupe l'hôte), `admin:secret@nas`. Un `@` après un hôte lisible
+     * (`https://youtube.com/@arte en direct`) n'annonce pas d'identifiants.
+     */
+    private fun mayHoldCredentials(input: String): Boolean {
+        val scheme = ExplicitScheme.find(input)
+        if (scheme != null) {
+            val address = input.substring(scheme.range.last + 1)
+            val isHostReadable = hostOf(authorityOf(address), lenient = true) != null
+            return '@' in address && !isHostReadable
+        }
+        val hasWhitespace = input.any(Char::isWhitespace)
+        return !hasWhitespace && hasCredentials(authorityOf(input))
+    }
+
+    /** `utilisateur:motdepasse@…` tapé sans schéma ; ni une adresse e-mail (`nom@exemple.com`), ni `mailto:`, ni `from:@compte`. */
+    private fun hasCredentials(authority: String): Boolean {
+        val credentials = authority.substringBeforeLast('@', missingDelimiterValue = "")
+        val user = credentials.substringBefore(':', missingDelimiterValue = "")
+        val password = credentials.substringAfter(':', missingDelimiterValue = "")
+        val isMailLink = user.equals("mailto", ignoreCase = true)
+        return user.isNotEmpty() && password.isNotEmpty() && !isMailLink
+    }
+
+    /** L'hôte suit le **dernier** `@`, comme pour le moteur : `http://arte.tv@evil.example` ouvre et affiche `evil.example`. */
+    private fun withoutCredentials(authority: String): String = authority.substringAfterLast('@')
 
     private fun authorityOf(text: String): String = text.takeWhile { it != '/' && it != '?' && it != '#' }
 
@@ -58,12 +95,14 @@ object InputResolver {
     private fun hostOf(authority: String, lenient: Boolean = false): String? {
         val hasUserInfo = '@' in authority
         if (hasUserInfo) return null
-        val separator = authority.lastIndexOf(':')
+        // Les `:` d'une IPv6 sont entre crochets : le port est cherché après.
+        val separator = authority.indexOf(':', startIndex = authority.lastIndexOf(']') + 1)
         val host = if (separator >= 0) authority.substring(0, separator) else authority
         val port = if (separator >= 0) authority.substring(separator + 1) else null
         val isPortValid = port == null || isPort(port)
         if (!isPortValid) return null
-        val isHostValid = host == "localhost" || isIpv4(host) || isDomain(host) || (lenient && isHostName(host))
+        val isAddress = isIpv4(host) || isIpv6(host)
+        val isHostValid = host == "localhost" || isAddress || isDomain(host) || (lenient && isHostName(host))
         return host.takeIf { isHostValid }
     }
 
@@ -79,6 +118,14 @@ object InputResolver {
             val isNumeric = octet.isNotEmpty() && octet.length <= 3 && octet.all { it in '0'..'9' }
             isNumeric && octet.toInt() <= 255
         }
+    }
+
+    /** IPv6 entre crochets ; jamais avec une zone (`%eth0`), que ni le moteur ni `SiteHost` ne lisent. */
+    private fun isIpv6(host: String): Boolean {
+        val isBracketed = host.startsWith('[') && host.endsWith(']')
+        val hasZone = '%' in host
+        if (!isBracketed || hasZone) return false
+        return runCatching { URI("http://$host").host }.getOrNull() == host
     }
 
     /** Nom de domaine : au moins deux libellés, extension alphabétique d'au moins 2 lettres. */

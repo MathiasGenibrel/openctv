@@ -42,7 +42,9 @@ object BookmarkUrl {
     fun siteName(url: String): String {
         val withoutScheme = url.trim().substringAfter("://")
         val authority = withoutScheme.substringBefore('/').substringBefore('?').substringBefore('#')
-        val host = authority.substringAfterLast('@').substringBefore(':').removePrefix("www.")
+        val hostAndPort = authority.substringAfterLast('@')
+        val isIpv6 = hostAndPort.startsWith("[") && ']' in hostAndPort
+        val host = if (isIpv6) hostAndPort.substringBefore(']') + "]" else hostAndPort.substringBefore(':').removePrefix("www.")
         return host.ifEmpty { url }
     }
 }

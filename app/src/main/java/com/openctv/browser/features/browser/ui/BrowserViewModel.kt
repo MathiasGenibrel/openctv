@@ -160,6 +160,9 @@ class BrowserViewModel(
     /** Page affichée déjà enregistrée dans l'historique : un titre tardif la complète. `null` = rien d'enregistré. */
     private var recordedUrl: String? = null
 
+    /** L'historique a été effacé pendant que cette page est ouverte ([forgetOpenPage]) : elle n'y revient pas d'elle-même. */
+    private var isPageForgotten = false
+
     /** Adresse de la page en échec affichée par l'écran d'erreur (significative en [PageState.Error] seulement). */
     private var failedUrl: String = initialUrl
 
@@ -469,6 +472,14 @@ class BrowserViewModel(
     }
 
     /**
+     * « Tout effacer » dans l'Historique : la page reste ouverte dessous, mais ni un titre tardif ni la fin de son
+     * chargement ne la remettent dans l'historique ou la dernière page. Vaut jusqu'à la prochaine navigation.
+     */
+    fun forgetOpenPage() {
+        isPageForgotten = true
+    }
+
+    /**
      * Page choisie dans l'Historique : chargée dans la même WebView, par le même chemin que toute adresse
      * ([load]) — donc avec les règles de sécurité habituelles (avertissement HTTP sans exception…).
      */
@@ -650,6 +661,7 @@ class BrowserViewModel(
         pageTextFocus.onPageInteraction()
         pageTitle = ""
         recordedUrl = null
+        isPageForgotten = false
         _pageUrl.value = url
         val host = SiteHost.of(url)
         if (host != _unverifiedCertificateHost.value) _unverifiedCertificateHost.value = null
@@ -665,6 +677,8 @@ class BrowserViewModel(
 
     override fun onUrlChanged(url: String, canGoBack: Boolean, canGoForward: Boolean) {
         committedUrl = url
+        val isOtherPage = url != _pageUrl.value
+        if (isOtherPage) isPageForgotten = false
         _pageUrl.value = url
         _canGoBack.value = canGoBack
         _canGoForward.value = canGoForward
@@ -703,7 +717,7 @@ class BrowserViewModel(
         val isShowingError = state is PageState.Error
         if (!isShowingError) {
             _pageState.value = PageState.Loaded(siteLabelOf(url))
-            onPageVisited(url)
+            if (!isPageForgotten) onPageVisited(url)
             recordVisit(url)
         }
     }
@@ -716,6 +730,7 @@ class BrowserViewModel(
 
     /** Enregistre la page affichée (écriture hors thread principal, échec sans conséquence pour la navigation). */
     private fun recordVisit(url: String) {
+        if (isPageForgotten) return
         recordedUrl = url
         val title = pageTitle
         viewModelScope.launch { pageVisits.recordVisit(url, title) }

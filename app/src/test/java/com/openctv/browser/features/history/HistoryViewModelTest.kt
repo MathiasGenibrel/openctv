@@ -2,12 +2,20 @@ package com.openctv.browser.features.history
 
 import com.google.common.truth.Truth.assertThat
 import com.openctv.browser.core.common.Resource
+import com.openctv.browser.core.common.TestDispatcherProvider
 import com.openctv.browser.features.history.domain.DayLabel
 import com.openctv.browser.features.history.domain.HistoryContract
 import com.openctv.browser.features.history.domain.HistoryEntry
 import com.openctv.browser.features.history.domain.HistoryFocus
 import com.openctv.browser.features.history.ui.HistoryContent
 import com.openctv.browser.features.history.ui.HistoryViewModel
+import com.openctv.browser.features.settings.FakeRecentSearches
+import com.openctv.browser.features.settings.FakeSettingsStore
+import com.openctv.browser.features.settings.FakeWebData
+import com.openctv.browser.features.settings.data.SettingsImpl
+import com.openctv.browser.features.settings.domain.ClearBrowsingData
+import com.openctv.browser.features.settings.domain.Settings
+import com.openctv.browser.features.settings.domain.StartPage
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -32,6 +40,7 @@ import org.junit.Test
 class HistoryViewModelTest {
 
     private val history = FakeHistory()
+    private val settingsStore = FakeSettingsStore(Settings(startPage = StartPage.LastPage, lastPage = "https://site1.example/"))
 
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -39,10 +48,19 @@ class HistoryViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.viewModel(focusedEntryId: Long? = null): HistoryViewModel =
-        HistoryViewModel(history, focusedEntryId, today = { LocalDate.of(2026, 10, 21) }, zone = { ZoneOffset.UTC })
+    private fun TestScope.settings() =
+        SettingsImpl(settingsStore, TestDispatcherProvider(UnconfinedTestDispatcher(testScheduler)), backgroundScope)
+
+    /** Câblé comme dans `MainActivity` : « Tout effacer » applique la règle partagée avec les Réglages. */
+    private fun TestScope.viewModel(focusedEntryId: Long? = null): HistoryViewModel {
+        val clearBrowsingData = ClearBrowsingData(history, FakeRecentSearches(), settings(), FakeWebData())
+        return HistoryViewModel(
+            history, clearBrowsingData::clearHistory, focusedEntryId,
+            today = { LocalDate.of(2026, 10, 21) }, zone = { ZoneOffset.UTC },
+        )
             .also { it.uiState.onEach { }.launchIn(backgroundScope) }
             .also { runCurrent() }
+    }
 
     private fun entry(id: Long, at: String = "2026-10-21T10:00:00Z") =
         HistoryEntry(id, "https://site$id.example/", "Site $id", Instant.parse(at))
@@ -166,6 +184,32 @@ class HistoryViewModelTest {
         assertThat(viewModel.uiState.value.isClearConfirmationOpen).isFalse()
         assertThat(viewModel.uiState.value.content).isEqualTo(HistoryContent.Empty)
         assertThat(viewModel.focus.value).isEqualTo(HistoryFocus.BackButton)
+    }
+
+    @Test
+    fun `Given resume last page When the user clears all from the history screen Then the next launch opens the home`() = runTest {
+        history.entries.value = listOf(entry(1))
+        val viewModel = viewModel()
+        assertThat(settings().launchUrl()).isEqualTo("https://site1.example/")
+        viewModel.requestClear()
+
+        viewModel.confirmClear()
+
+        assertThat(settings().launchUrl()).isNull()
+        assertThat(viewModel.uiState.value.isWriteFailed).isFalse()
+    }
+
+    @Test
+    fun `Given the last page cannot be forgotten When the user clears all Then the history is erased and the screen reports the failure`() = runTest {
+        history.entries.value = listOf(entry(1))
+        settingsStore.failure = IllegalStateException("disk")
+        val viewModel = viewModel()
+        viewModel.requestClear()
+
+        viewModel.confirmClear()
+
+        assertThat(viewModel.uiState.value.content).isEqualTo(HistoryContent.Empty)
+        assertThat(viewModel.uiState.value.isWriteFailed).isTrue()
     }
 
     @Test
