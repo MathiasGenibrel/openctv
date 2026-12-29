@@ -2,27 +2,39 @@
 
 ## Contract-Based Repository Pattern
 
+Forme de `BookmarksImpl` (Room), réduite à une lecture et une écriture :
+
 ```kotlin
-// Contract
+// domain/ : le contrat, seul importé par les autres features
 interface BookmarksContract {
+    /** `Loading` une fois à l'abonnement, un `Success` à chaque changement, un `Error` terminal si le stockage échoue. */
     fun getBookmarks(): Flow<Resource<List<Bookmark>>>
+
+    suspend fun remove(url: String): Resource<Unit>
 }
 
-// Implementation
-class BookmarksImpl(private val dao: BookmarkDao) : BookmarksContract {
-    override fun getBookmarks() = flow {
-        emit(Resource.Loading())
-        try {
-            emit(Resource.Success(dao.getAll().map { it.toDomain() }))
-        } catch (e: Exception) {
-            emit(Resource.Error(e.message))
-        }
+// data/ : l'implémentation
+class BookmarksImpl(private val dao: BookmarkDao, private val dispatchers: DispatcherProvider) : BookmarksContract {
+    // La table est observée, pas lue une seule fois : l'écran suit les ajouts et les retraits.
+    override fun getBookmarks(): Flow<Resource<List<Bookmark>>> = flow {
+        emit(Resource.Loading)
+        emitAll(
+            dao.observeAll()
+                .map<List<BookmarkEntity>, Resource<List<Bookmark>>> { stored -> Resource.Success(stored.map { it.toDomain() }) }
+                .catch { emit(Resource.Error(it.message)) }
+                .flowOn(dispatchers.io),
+        )
     }
+
+    // `resourceOf` (core/storage) : un échec devient `Resource.Error`, l'annulation passe. Jamais de `catch (e: Exception)` nu.
+    override suspend fun remove(url: String): Resource<Unit> = withContext(dispatchers.io) { resourceOf { dao.delete(url) } }
 }
 
-// Module Koin
-single<BookmarksContract> { BookmarksImpl(get()) }
+// di/ : le module Koin de la feature
+single<BookmarksContract> { BookmarksImpl(dao = get(), dispatchers = get()) }
 ```
+
+Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage local ».
 
 ## Error Handling
 - Erreurs réseau/stockage capturées dans le repository → `Resource.Error(message)`
@@ -48,7 +60,12 @@ single<BookmarksContract> { BookmarksImpl(get()) }
   Une valeur stockée est relue sans repasser par les règles de saisie (`StartPage.fromInput`).
 
 ## State Management
-- Repositories & ViewModels exposent `StateFlow<Resource<T>>`
+- Repository, valeur que d'autres lisent aussi sans attendre (réglages, exceptions de sécurité, zooms, modes de navigation) :
+  `StateFlow<Resource<T>>`, `Loading` jusqu'à la première lecture (`asResourceState`).
+- Repository, liste observée par un écran (favoris, historique, recherches récentes) : `Flow<Resource<T>>`.
+- ViewModel : `StateFlow` d'un état d'écran (`SettingsUiState`, `HistoryUiState`, `SearchUiState`, `BrowserMenuState`), où les
+  `Resource` sont déjà traduites pour la vue ; `HomeViewModel.favorites` expose la sienne telle quelle. Effet ponctuel
+  (naviguer, quitter) : `Flow` tiré d'un `Channel` (`HomeEvent`, `SearchEvent`, `BrowserCommand`).
 - Les composables collectent via `collectAsStateWithLifecycle()`
 - Aucune logique métier dans les composables — déléguer au ViewModel
 
@@ -62,8 +79,10 @@ single<BookmarksContract> { BookmarksImpl(get()) }
   traduit Retour en `FocusDirection.Exit` *avant* l'`OnBackPressedDispatcher` : le focus monte vers ce
   conteneur invisible, la touche est consommée, le `BackHandler` n'est pas appelé et plus rien n'est focalisé
   à l'écran. Pour retirer le focus : `if (désactivé) canFocus = false`. Pour une surcouche modale (panneau,
-  menu, saisie) : `Modifier.focusTrap()` sur la surcouche (`SidePanelOverlay` pour un panneau latéral),
+  menu, saisie) : `Modifier.focusTrap()` sur la surcouche (`SidePanelOverlay` pour un panneau latéral, `ModalDialog` pour un dialogue centré),
   plutôt que de désactiver l'écran dessous.
+- Retrait dans une liste : l'élément à focaliser est une règle testée, jamais un calcul écrit dans le composable
+  (`indexAfterRemoval`, `core/designsystem` ; `HistoryFocus.afterRemoving` pour l'Historique).
 - Pas de dépendance au tactile (`android.hardware.touchscreen` non requis dans le manifest).
 - **Veille** : `MainActivity` pose `FLAG_KEEP_SCREEN_ON` sur sa fenêtre, seul endroit qui le décide (accueil, menus, pages,
   vidéo) : l'économiseur d'écran de la TV ne démarre jamais tant qu'OpenCTV est affiché. Pas de `WakeLock` ni de
@@ -286,29 +305,22 @@ Style Gherkin obligatoire, dans le **nom de la méthode** (pas de fichier `.feat
 
 ```kotlin
 @Test
-fun `Given a bookmark already saved When the user adds the same url Then the list keeps a single entry`() =
-    runTest {
-        turbineScope {
-            // Given
-            val existing = BookmarkBuilder()
-                .withUrl("https://example.org")
-                .build()
+fun `Given wikipedia org is bookmarked When the user adds www wikipedia org Then nothing is inserted`() = runTest {
+    // Given
+    coEvery { dao.getAll() } returns listOf(BookmarkEntity("https://wikipedia.org", "Wikipedia", now))
 
-            coEvery { dao.getAll() } returns listOf(existing)
+    // When
+    val result = repository().add("https://www.wikipedia.org/", "wikipedia.org")
 
-            // When
-            repository.add(existing.url, title = "Example")
-            val turbine = repository.getBookmarks().testIn(backgroundScope)
-
-            // Then
-            assertThat(turbine.awaitItem()).isInstanceOf(Resource.Loading::class.java)
-            val result = (turbine.awaitItem() as Resource.Success).data
-            assertThat(result).hasSize(1)
-
-            turbine.cancelAndIgnoreRemainingEvents()
-        }
-    }
+    // Then
+    assertThat(result).isEqualTo(Resource.Success(Unit))
+    coVerify(exactly = 0) { dao.insert(any()) }
+}
 ```
+
+Flux : Turbine (`repository().getBookmarks().test { assertThat(awaitItem()).isEqualTo(Resource.Loading) … }`). Le Given est
+vraiment mis en place : un `mockk(relaxed = true)` non configuré répond quand même, et le test peut passer sans rien vérifier. Un
+faux utile à plusieurs tests a son fichier (`FakeStringSetStore`, `FakeHistory`, `FakeBookmarks`) : le réutiliser.
 
 On teste des **comportements utilisateur** et **règles métier** : résolution saisie → URL ou recherche,
 décision du bloqueur (domaine bloqué, sous-domaine, exception par site), parsing des listes de filtres,

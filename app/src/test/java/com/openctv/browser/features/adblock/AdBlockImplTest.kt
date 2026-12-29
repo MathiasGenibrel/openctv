@@ -3,6 +3,7 @@ package com.openctv.browser.features.adblock
 import com.google.common.truth.Truth.assertThat
 import com.openctv.browser.core.common.Resource
 import com.openctv.browser.core.common.TestDispatcherProvider
+import com.openctv.browser.core.storage.FakeStringSetStore
 import com.openctv.browser.features.adblock.data.AdBlockImpl
 import com.openctv.browser.features.adblock.data.DisabledSitesStore
 import com.openctv.browser.features.adblock.data.FileFilterListCache
@@ -24,11 +25,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -60,7 +57,7 @@ class AdBlockImplTest {
     }
     private val engine = DefaultAdBlockEngine()
     private val counter = BlockedRequestCounter()
-    private val sitesStore = InMemorySitesStore()
+    private val disabledSites = FakeStringSetStore()
     private val cacheDir by lazy { folder.newFolder() }
     private val cache by lazy { FileFilterListCache(cacheDir, clock) }
 
@@ -77,10 +74,7 @@ class AdBlockImplTest {
     @After
     fun stopApp() = appScopes.forEach { it.cancel() }
 
-    private fun TestScope.adBlock(
-        sitesStore: DisabledSitesStore = this@AdBlockImplTest.sitesStore,
-        cache: FilterListCache = this@AdBlockImplTest.cache,
-    ): AdBlockImpl {
+    private fun TestScope.adBlock(cache: FilterListCache = this@AdBlockImplTest.cache): AdBlockImpl {
         this@AdBlockImplTest.testScheduler = testScheduler
         val dispatcher = StandardTestDispatcher(testScheduler)
         val appScope = CoroutineScope(SupervisorJob() + dispatcher).also(appScopes::add)
@@ -88,7 +82,7 @@ class AdBlockImplTest {
             engine = engine,
             fetcher = fetcher,
             cache = cache,
-            sitesStore = sitesStore,
+            sitesStore = InMemorySitesStore(disabledSites),
             counter = counter,
             dispatchers = TestDispatcherProvider(dispatcher),
             scope = appScope,
@@ -212,7 +206,7 @@ class AdBlockImplTest {
 
         // Then
         assertThat(result).isEqualTo(Resource.Success(Unit))
-        assertThat(sitesStore.sites.value).containsExactly("www.arte.tv")
+        assertThat(disabledSites.stored.value).containsExactly("www.arte.tv")
         assertThat(isBlocked("https://ads.example.com/x", page = "https://www.arte.tv/fr/")).isFalse()
         assertThat(isBlocked("https://ads.example.com/x", page = "https://site.org/")).isTrue()
         assertThat(adBlock.isEnabledForSite("www.arte.tv").first()).isFalse()
@@ -223,7 +217,7 @@ class AdBlockImplTest {
     fun `Given a previously disabled site When the app restarts Then the stored choice is applied to the engine`() = runTest {
         // Given
         cachedList("||ads.example.com^\n", age = Duration.ofDays(1))
-        sitesStore.sites.value = setOf("arte.tv")
+        disabledSites.stored.value = setOf("arte.tv")
         val adBlock = adBlock()
 
         // When
@@ -238,22 +232,14 @@ class AdBlockImplTest {
     fun `Given the disabled sites unreadable at startup When they can be read again Then the choice applies without restarting`() = runTest {
         // Given
         cachedList("||ads.example.com^\n", age = Duration.ofDays(1))
-        val stored = MutableStateFlow(setOf("arte.tv"))
-        var isReadable = false
-        val adBlock = adBlock(
-            sitesStore = object : DisabledSitesStore {
-                override val sites = flow {
-                    if (!isReadable) throw IOException("illisible")
-                    emitAll(stored)
-                }
-                override suspend fun update(transform: (Set<String>) -> Set<String>) = stored.update(transform)
-            },
-        )
+        disabledSites.stored.value = setOf("arte.tv")
+        disabledSites.readFailure = IOException("illisible")
+        val adBlock = adBlock()
 
         // When
         adBlock.start()
         runCurrent()
-        isReadable = true
+        disabledSites.readFailure = null
         advanceUntilIdle()
         adBlock.setEnabledForSite("france.tv", isEnabled = false)
         advanceUntilIdle()
@@ -601,10 +587,8 @@ class AdBlockImplTest {
         assertThat(FilterListId.EasyListCookie.url).isEqualTo("https://secure.fanboy.co.nz/fanboy-cookiemonster.txt")
     }
 
-    private class InMemorySitesStore : DisabledSitesStore {
-        override val sites = MutableStateFlow<Set<String>>(emptySet())
-        override suspend fun update(transform: (Set<String>) -> Set<String>) {
-            sites.value = transform(sites.value)
-        }
+    private class InMemorySitesStore(private val store: FakeStringSetStore) : DisabledSitesStore {
+        override val sites = store.entries
+        override suspend fun update(transform: (Set<String>) -> Set<String>) = store.update(transform)
     }
 }

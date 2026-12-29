@@ -286,7 +286,10 @@ internal fun HomeContent(
                 RemoteHints(isFavoriteOptionsHintVisible)
             }
             if (isExitHintVisible) {
-                ExitHint(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp))
+                OpenCtvSnackbar(
+                    text = stringResource(R.string.home_exit_hint),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp),
+                )
             }
         }
     }
@@ -574,18 +577,6 @@ private fun RemoteHints(isFavoriteOptionsHintVisible: Boolean) {
         }
         KeyHint(stringResource(R.string.home_hint_quit)) { KeyCap("⟵") }
     }
-}
-
-@Composable
-private fun ExitHint(modifier: Modifier = Modifier) {
-    Text(
-        text = stringResource(R.string.home_exit_hint),
-        style = MaterialTheme.typography.bodyLarge,
-        color = OpenCtvColors.InverseOnSurface,
-        modifier = modifier
-            .background(OpenCtvColors.InverseSurface, OpenCtvShapes.ExtraSmall)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
-    )
 }
 
 private val PreviewFavorites = listOf(

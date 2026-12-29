@@ -3,6 +3,7 @@ package com.openctv.browser.features.settings
 import com.google.common.truth.Truth.assertThat
 import com.openctv.browser.core.common.TestDispatcherProvider
 import com.openctv.browser.core.webview.SiteDataErasure
+import com.openctv.browser.features.history.FakeHistory
 import com.openctv.browser.features.settings.domain.ClearBrowsingData
 import com.openctv.browser.features.settings.domain.ClearDataCounts
 import com.openctv.browser.features.settings.domain.ClearDataSelection

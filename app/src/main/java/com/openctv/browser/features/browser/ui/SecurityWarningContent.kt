@@ -27,7 +27,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
@@ -38,8 +37,8 @@ import androidx.tv.material3.Text
 import com.openctv.browser.R
 import com.openctv.browser.core.designsystem.ExpressiveShape
 import com.openctv.browser.core.designsystem.InsecurityMark
+import com.openctv.browser.core.designsystem.ListCheckRow
 import com.openctv.browser.core.designsystem.ListGroup
-import com.openctv.browser.core.designsystem.ListRow
 import com.openctv.browser.core.designsystem.OpenCtvButton
 import com.openctv.browser.core.designsystem.OpenCtvButtonStyle
 import com.openctv.browser.core.designsystem.OpenCtvColors
@@ -48,7 +47,6 @@ import com.openctv.browser.core.designsystem.OpenCtvShapes
 import com.openctv.browser.core.designsystem.OpenCtvTheme
 import com.openctv.browser.core.designsystem.OverscanSafeArea
 import com.openctv.browser.core.designsystem.asShape
-import com.openctv.browser.core.designsystem.optionSemantics
 import com.openctv.browser.core.webview.CertificateProblem
 import com.openctv.browser.core.webview.SecurityWarning
 import java.time.Instant
@@ -257,12 +255,12 @@ private fun OptionsPanel(
             color = OpenCtvColors.OnSurfaceVariant,
         )
         ListGroup {
-            ListRow(
-                icon = if (isRemembered) OpenCtvIcons.CheckBox else OpenCtvIcons.CheckBoxOutlineBlank,
+            ListCheckRow(
                 label = stringResource(if (isCertificate) R.string.security_cert_remember else R.string.security_http_remember, host),
-                supporting = stringResource(if (isCertificate) R.string.security_cert_remember_hint else R.string.security_http_remember_hint),
+                isChecked = isRemembered,
                 onClick = onToggleRemembered,
-                modifier = Modifier.focusRequester(checkboxFocus).optionSemantics(Role.Checkbox, isRemembered),
+                supporting = stringResource(if (isCertificate) R.string.security_cert_remember_hint else R.string.security_http_remember_hint),
+                modifier = Modifier.focusRequester(checkboxFocus),
             )
         }
         OpenCtvButton(
