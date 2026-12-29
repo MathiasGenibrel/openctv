@@ -1,6 +1,7 @@
 package com.openctv.browser.core.webview
 
 import android.net.http.SslError
+import android.os.Message
 import android.webkit.HttpAuthHandler
 import android.webkit.SafeBrowsingResponse
 import android.webkit.SslErrorHandler
@@ -33,6 +34,7 @@ class SecureWebViewClientTest {
     private val nasUrl = "https://nas.maison/"
     private val shortLink = "https://go.example/app"
     private val appLink = "intent://maps.example#Intent;end"
+    private val adUrl = "https://popads.example/land"
     private val sslHandler = mockk<SslErrorHandler>(relaxed = true)
 
     /** Certificat lisible d'empreinte `ab12` : la lecture d'un vrai certificat dépend d'Android. */
@@ -58,18 +60,20 @@ class SecureWebViewClientTest {
     }
 
     @Test
-    fun `Given a page on screen When the user follows a link Then the screen is told before the server answers`() {
-        val isIntercepted = client.shouldOverrideUrlLoading(webView, webRequest(url, isMainFrame = true))
+    fun `Given a page on screen When the user follows a link or the page leaves by itself Then the screen is told which before the server answers`() {
+        val isIntercepted = client.shouldOverrideUrlLoading(webView, webRequest(url, isMainFrame = true, hasGesture = true))
+        client.shouldOverrideUrlLoading(webView, webRequest(nasUrl, isMainFrame = true, hasGesture = false))
 
         assertThat(isIntercepted).isFalse()
-        verify(exactly = 1) { listener.onNavigationRequested(url, isRedirect = false) }
+        verify(exactly = 1) { listener.onNavigationRequested(url, isRedirect = false, hasGesture = true) }
+        verify(exactly = 1) { listener.onNavigationRequested(nasUrl, isRedirect = false, hasGesture = false) }
     }
 
     @Test
     fun `Given a link followed When the server redirects it Then the screen knows it is the same navigation`() {
         client.shouldOverrideUrlLoading(webView, webRequest(url, isMainFrame = true, isRedirect = true))
 
-        verify(exactly = 1) { listener.onNavigationRequested(url, isRedirect = true) }
+        verify(exactly = 1) { listener.onNavigationRequested(url, isRedirect = true, hasGesture = any()) }
     }
 
     @Test
@@ -78,7 +82,7 @@ class SecureWebViewClientTest {
         client.shouldOverrideUrlLoading(webView, webRequest("http://neverssl.com/", isMainFrame = true))
         client.shouldOverrideUrlLoading(webView, webRequest("https://ads.example/"))
 
-        verify(exactly = 0) { listener.onNavigationRequested(any(), any()) }
+        verify(exactly = 0) { listener.onNavigationRequested(any(), any(), any()) }
     }
 
     @Test
@@ -149,6 +153,20 @@ class SecureWebViewClientTest {
 
         assertThat(response).isNotNull()
         verify(exactly = 0) { interceptor.intercept(any(), any(), any()) }
+    }
+
+    @Test
+    fun `Given a page on screen When it sends a form, opens a page or posts from a script Then the screen is told about the form only, on its own thread`() {
+        val onMainThread = mutableListOf<Runnable>()
+        every { webView.post(capture(onMainThread)) } returns true
+
+        client.shouldInterceptRequest(webView, webRequest(url, isMainFrame = true))
+        client.shouldInterceptRequest(webView, webRequest("https://www.arte.tv/stats", method = "POST"))
+        client.shouldInterceptRequest(webView, webRequest("https://www.arte.tv/login", isMainFrame = true, method = "POST"))
+
+        verify(exactly = 0) { listener.onFormSent() }
+        onMainThread.forEach { it.run() }
+        verify(exactly = 1) { listener.onFormSent() }
     }
 
     @Test
@@ -332,12 +350,14 @@ class SecureWebViewClientTest {
     }
 
     @Test
-    fun `Given a protected page given up on, stopped or refused for its certificate When the page still on screen loads an image of its host Then no question comes back`() {
+    fun `Given a protected page given up on, stopped, refused for its certificate or lost to an ad popup When the page still on screen loads an image of its host Then no question comes back`() {
         val endings = listOf<() -> Unit>(
             { askPassword(mockk(relaxed = true), "nas.maison")!!.cancel() },
             { webView.stopLoading() },
             { client.onReceivedSslError(webView, sslHandler, sslErrorOn(nasUrl)) },
+            { client.shouldOverrideUrlLoading(webView, webRequest(adUrl, isMainFrame = true, hasGesture = true)) },
         )
+        every { interceptor.refusesPopup(adUrl, url) } returns true
 
         endings.forEach { giveUp ->
             givenLinkToNasFollowedFrom(url)
@@ -415,6 +435,20 @@ class SecureWebViewClientTest {
     }
 
     @Test
+    fun `Given a page that comes from a form When it is reloaded Then the form is never sent again and the screen is told unless the page is dead`() {
+        val dontResend = mockk<Message>(relaxed = true)
+        val resend = mockk<Message>(relaxed = true)
+
+        client.onFormResubmission(webView, dontResend, resend)
+        client.onRenderProcessGone(webView, mockk())
+        client.onFormResubmission(webView, dontResend, resend)
+
+        verify(exactly = 2) { dontResend.sendToTarget() }
+        verify(exactly = 0) { resend.sendToTarget() }
+        verify(exactly = 1) { listener.onFormResubmissionRefused() }
+    }
+
+    @Test
     fun `Given a page flagged by Safe Browsing When it is blocked Then the alert shows without offering a report to Google`() {
         val callback = mockk<SafeBrowsingResponse>(relaxed = true)
 
@@ -423,8 +457,6 @@ class SecureWebViewClientTest {
         verify(exactly = 1) { callback.showInterstitial(false) }
         confirmVerified(callback)
     }
-
-    private val adUrl = "https://popads.example/land"
 
     private fun showPageWithAds() {
         client.onPageStarted(webView, url, null)
@@ -440,7 +472,7 @@ class SecureWebViewClientTest {
 
         assertThat(isRefused).isTrue()
         verify(exactly = 1) { listener.onAdPopupRefused(adUrl) }
-        verify(exactly = 0) { listener.onNavigationRequested(any(), any()) }
+        verify(exactly = 0) { listener.onNavigationRequested(any(), any(), any()) }
         verify(exactly = 0) { listener.onPageFinished(any()) }
     }
 

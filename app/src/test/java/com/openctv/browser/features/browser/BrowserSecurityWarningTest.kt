@@ -8,13 +8,13 @@ import com.openctv.browser.core.webview.LoadErrorCause
 import com.openctv.browser.core.webview.SecurityWarning
 import com.openctv.browser.core.webview.WebLoadError
 import com.openctv.browser.features.browser.domain.BackAction
+import com.openctv.browser.features.browser.domain.BrowserCommand
 import com.openctv.browser.features.browser.domain.BrowserLayers
 import com.openctv.browser.features.browser.domain.BrowserNotice
 import com.openctv.browser.features.browser.domain.PageInsecurity
 import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.browser.domain.backAction
 import com.openctv.browser.features.browser.domain.browserHudOf
-import com.openctv.browser.features.browser.ui.BrowserCommand
 import com.openctv.browser.features.browser.ui.BrowserViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

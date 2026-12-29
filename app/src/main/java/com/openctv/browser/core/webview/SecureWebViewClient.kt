@@ -2,6 +2,7 @@ package com.openctv.browser.core.webview
 
 import android.graphics.Bitmap
 import android.net.http.SslError
+import android.os.Message
 import android.webkit.HttpAuthHandler
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SafeBrowsingResponse
@@ -69,6 +70,8 @@ class SecureWebViewClient(
         val requestUrl = request.url.toString()
         if (isAdPopup(requestUrl, request)) {
             refusedUrl = requestUrl
+            // Le moteur a déjà annulé la page demandée avant le pop-up : relancée par l'écran, elle s'annoncera de nouveau.
+            requestPage.onNavigationAbandoned()
             listener.onAdPopupRefused(requestUrl)
             return true
         }
@@ -93,7 +96,7 @@ class SecureWebViewClient(
     private fun onNavigationFollowed(url: String, request: WebResourceRequest) {
         onRequest(url, isMainFrame = true)
         if (!request.isRedirect) isNavigationFromClick = request.hasGesture()
-        listener.onNavigationRequested(url, request.isRedirect)
+        listener.onNavigationRequested(url, request.isRedirect, isNavigationFromClick)
     }
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -102,6 +105,7 @@ class SecureWebViewClient(
         onRequest(requestUrl, request.isForMainFrame)
         if (request.isForMainFrame) {
             cosmeticStyle.onMainFrameRequest(requestUrl)
+            if (request.method == FORM_METHOD) view.post { if (!isRendererGone) listener.onFormSent() }
             // Formulaire POST, historique, rechargement : sans cette réponse vide, la requête partirait en clair avant
             // l'avertissement affiché par onPageStarted.
             val isInsecurePage = guard.navigationOf(requestUrl, isMainFrame = true) is NavigationDecision.WarnHttp
@@ -141,6 +145,12 @@ class SecureWebViewClient(
      * une image protégée de son hôte pour cette page, et la question du mot de passe reviendrait sans fin.
      */
     fun onLoadingStopped() = requestPage.onNavigationAbandoned()
+
+    /** Actualiser une page issue d'un formulaire l'enverrait une seconde fois : toujours refusé, et l'écran le dit. */
+    override fun onFormResubmission(view: WebView, dontResend: Message, resend: Message) {
+        dontResend.sendToTarget()
+        if (!isRendererGone) listener.onFormResubmissionRefused()
+    }
 
     /** Page signalée par Safe Browsing : l'écran d'alerte du moteur, sans sa proposition d'envoyer un rapport à Google. */
     override fun onSafeBrowsingHit(view: WebView, request: WebResourceRequest, threatType: Int, callback: SafeBrowsingResponse) {
@@ -278,4 +288,8 @@ class SecureWebViewClient(
     }
 
     private fun emptyPage() = WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(ByteArray(0)))
+
+    private companion object {
+        const val FORM_METHOD = "POST"
+    }
 }

@@ -74,7 +74,10 @@ enum class BackAction {
  * historique : Retour la ré-affiche ([BackAction.DismissError]) au lieu de reculer d'un cran, qui la sauterait.
  */
 enum class PageUnderError {
-    /** Aucun écran d'erreur, ou la page en échec est entrée dans l'historique : Retour recule normalement. */
+    /**
+     * Aucun écran d'erreur, page en échec entrée dans l'historique, ou page d'avant qui n'a rien à montrer : Retour recule
+     * normalement.
+     */
     None,
 
     /**

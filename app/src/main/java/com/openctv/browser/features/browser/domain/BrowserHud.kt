@@ -74,6 +74,21 @@ fun browserHudOf(
     )
 }
 
+/** Ce que devient la page ouverte quand le réglage du bloqueur change. Le message ne dit « actualisée » que si elle l'est. */
+enum class PageRefresh {
+    /** Rien à actualiser : la page n'est pas affichée (adresse encore attendue, erreur, avertissement). */
+    None,
+
+    /** Demandée : le moteur peut encore la refuser ([RefusedForForm]), ou le serveur ne pas répondre. */
+    Requested,
+
+    /** La page est revenue avec le nouveau réglage. */
+    Done,
+
+    /** Page issue d'un formulaire : elle reste telle quelle, l'actualiser l'enverrait une seconde fois. */
+    RefusedForForm,
+}
+
 /** Message bref affiché en bas de l'écran, sans prendre le focus (cf. `BrowserViewModel.notice`). */
 sealed interface BrowserNotice {
     data object BookmarkFailed : BrowserNotice
@@ -86,8 +101,11 @@ sealed interface BrowserNotice {
     /** Le bloqueur a refusé une page publicitaire de [site], qui aurait remplacé la page. */
     data class AdPopupRefused(val site: String) : BrowserNotice
 
-    /** Bloqueur remis ([isEnabled]) ou coupé pour [site] : la page est rechargée pour l'appliquer. */
-    data class AdBlockChanged(val isEnabled: Boolean, val site: String) : BrowserNotice
+    /** Bloqueur remis ([isEnabled]) ou coupé pour [site] ; [refresh] : ce que devient la page ouverte. */
+    data class AdBlockChanged(val isEnabled: Boolean, val site: String, val refresh: PageRefresh) : BrowserNotice
+
+    /** Actualiser n'a rien fait : la page vient d'un formulaire, qui n'est jamais renvoyé. */
+    data object FormNotResent : BrowserNotice
 
     /** Page HTTP affichée par exception : ne rien y saisir de sensible. */
     data object InsecureHttpShown : BrowserNotice

@@ -50,7 +50,7 @@ class PageQuestions(
     /** Refus de l'utilisateur, valables jusqu'à ce qu'il rouvre ou actualise lui-même une page ([forgetRefusals]). */
     private val refusedMedia = mutableSetOf<SiteException.ProtectedMedia>()
 
-    /** Hôtes dont une ressource de la page affichée s'est vu refuser un mot de passe. */
+    /** Hôtes dont une ressource s'est vu refuser un mot de passe, pour la même durée. Une page protégée, elle, demande toujours. */
     private val refusedSignIns = mutableSetOf<String>()
 
     /** Dernière question à laquelle un mot de passe a été donné : le serveur le refuse peut-être ([HttpAuthRequest.isRetry]). */
@@ -70,8 +70,8 @@ class PageQuestions(
     }
 
     fun askSignIn(request: HttpAuthRequest, isPageVisible: Boolean) {
-        val isRefusedOnThisPage = !request.isForPage && request.host in refusedSignIns
-        if (!isPageVisible || isRefusedOnThisPage) return request.cancel()
+        val isAlreadyRefused = !request.isForPage && request.host in refusedSignIns
+        if (!isPageVisible || isAlreadyRefused) return request.cancel()
         val question = PageQuestion.SignIn(request.host, request.realm, request.isForPage, request.isInClear)
         val rejected = lastSignIn?.takeIf { request.isRetry && it.isSameSpace(question) }
         val rejectedCount = if (request.isRetry) (rejected?.rejectedCount ?: 0) + 1 else 0
@@ -121,10 +121,12 @@ class PageQuestions(
     /** La page qui attendait son mot de passe ne viendra pas. */
     fun onNavigationAbandoned() = settle({ it.isForPage }, EngineRequest::dismiss)
 
-    /** Page remplacée : ses demandes n'intéressent plus personne, et la nouvelle peut demander un mot de passe à son tour. */
+    /**
+     * Page remplacée : ses demandes n'intéressent plus personne. Les refus restent : une page qui se recharge toutes les minutes
+     * poserait sinon la même question à chaque fois.
+     */
     fun onNewPage() {
         closeAll()
-        refusedSignIns.clear()
         lastSignIn = null
     }
 

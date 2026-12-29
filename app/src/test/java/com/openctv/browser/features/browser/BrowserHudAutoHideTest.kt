@@ -4,13 +4,13 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import android.webkit.WebView
 import androidx.compose.ui.input.key.KeyEvent
+import com.openctv.browser.features.browser.domain.BrowserCommand
 import com.openctv.browser.features.browser.domain.BrowserLayers
 import com.openctv.browser.features.browser.domain.ElementKey
 import com.openctv.browser.features.browser.domain.ElementKeyAction
 import com.openctv.browser.features.browser.domain.KeyPhase
 import com.openctv.browser.features.browser.domain.PadKey
 import com.openctv.browser.features.browser.domain.RemoteKey
-import com.openctv.browser.features.browser.ui.BrowserCommand
 import com.openctv.browser.features.browser.ui.BrowserViewModel
 import com.openctv.browser.features.browser.ui.PageKeyHandler
 import com.openctv.browser.features.browser.ui.consumesKey

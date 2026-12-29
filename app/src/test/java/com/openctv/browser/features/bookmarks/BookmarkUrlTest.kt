@@ -95,6 +95,40 @@ class BookmarkUrlTest {
     }
 
     @Test
+    fun `Given a page without a title whose address ends with a slash When naming the favorite Then the site name replaces the address`() {
+        // Le moteur titre une telle page par son adresse, sans schéma ni `www.`, espaces et accents lisibles.
+        val engineTitles = mapOf(
+            "http://192.168.1.10:8080/ui/" to "192.168.1.10:8080/ui/",
+            "http://192.168.1.10/login/?next=https://192.168.1.10/" to "192.168.1.10/login/?next=https://192.168.1.10/",
+            "http://192.168.1.10/mes%20films/%C3%A9t%C3%A9/" to "192.168.1.10/mes films/été/",
+            "http://192.168.1.10/web/#/films/" to "192.168.1.10/web/#/films/",
+        )
+
+        engineTitles.forEach { (url, title) -> assertThat(BookmarkUrl.titleOf(url, title)).isEqualTo("192.168.1.10") }
+        assertThat(BookmarkUrl.titleOf("https://www.nas.maison/ui/", "nas.maison/ui/")).isEqualTo("nas.maison")
+        // Un vrai titre est gardé, même s'il cite une adresse.
+        assertThat(BookmarkUrl.titleOf("http://192.168.1.10/", "Voir http://192.168.1.10/")).isEqualTo("Voir http://192.168.1.10/")
+        assertThat(BookmarkUrl.titleOf("http://192.168.1.10/", "100 % ciné")).isEqualTo("100 % ciné")
+    }
+
+    @Test
+    fun `Given an address with a user and a password When compared or kept Then only the credentials are left out`() {
+        val kept = mapOf(
+            "https://admin:secret@nas.maison:8096/web/?a=1/#/films/" to "https://nas.maison:8096/web/?a=1/#/films/",
+            "https://admin@nas.maison/" to "https://nas.maison/",
+            "http://admin:p@ss@nas_salon/ui/" to "http://nas_salon/ui/",
+            "https://youtube.com/@arte" to "https://youtube.com/@arte",
+            "https://nas.maison?next=a@b" to "https://nas.maison?next=a@b",
+            "https://nas.maison#@haut" to "https://nas.maison#@haut",
+        )
+
+        kept.forEach { (address, expected) ->
+            assertThat(BookmarkUrl.withoutCredentials(address)).isEqualTo(expected)
+            assertThat(BookmarkUrl.key(address)).isEqualTo(BookmarkUrl.key(expected))
+        }
+    }
+
+    @Test
     fun `Given an address typed with capitals When naming the site Then it reads like the same site typed without`() {
         assertThat(BookmarkUrl.siteName("https://WWW.Arte.tv/Fr")).isEqualTo("arte.tv")
     }
