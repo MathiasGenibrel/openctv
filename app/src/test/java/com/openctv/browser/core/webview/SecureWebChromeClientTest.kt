@@ -2,6 +2,7 @@ package com.openctv.browser.core.webview
 
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
+import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -22,6 +23,69 @@ class SecureWebChromeClientTest {
 
         verify(exactly = 1) { request.deny() }
         verify(exactly = 0) { request.grant(any()) }
+    }
+
+    private val drm = PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+
+    private fun permissionRequest(vararg asked: String) = mockk<PermissionRequest>(relaxed = true) {
+        every { resources } returns arrayOf(*asked)
+        every { origin.toString() } returns "https://lecteur.example/"
+    }
+
+    /** La demande remontée à l'écran, `null` si la page n'a eu droit à aucune question. */
+    private fun ask(request: PermissionRequest): ProtectedMediaRequest? {
+        val asked = mutableListOf<ProtectedMediaRequest>()
+        every { listener.onProtectedMediaRequested(capture(asked)) } answers { }
+        client.onPermissionRequest(request)
+        return asked.singleOrNull()
+    }
+
+    @Test
+    fun `Given a protected video When the page asks for it Then nothing is answered before the user and only this resource is granted`() {
+        val request = permissionRequest(drm)
+
+        val asked = ask(request)!!
+        assertThat(asked.origin).isEqualTo("https://lecteur.example/")
+        verify(exactly = 0) { request.grant(any()) }
+        verify(exactly = 0) { request.deny() }
+
+        asked.grant()
+        asked.dismiss()
+
+        verify(exactly = 1) { request.grant(arrayOf(drm)) }
+        verify(exactly = 0) { request.deny() }
+    }
+
+    @Test
+    fun `Given a protected video asked together with the camera, the microphone, MIDI or an unknown resource When the request arrives Then all is refused without a question`() {
+        val others = listOf(
+            PermissionRequest.RESOURCE_VIDEO_CAPTURE, PermissionRequest.RESOURCE_AUDIO_CAPTURE,
+            PermissionRequest.RESOURCE_MIDI_SYSEX, "android.webkit.resource.FUTURE",
+        )
+
+        others.forEach { other ->
+            val request = permissionRequest(drm, other)
+
+            assertThat(ask(request)).isNull()
+
+            verify(exactly = 1) { request.deny() }
+            verify(exactly = 0) { request.grant(any()) }
+        }
+    }
+
+    @Test
+    fun `Given a question about a protected video When the engine withdraws the request Then the screen is told and no answer is sent any more`() {
+        val request = permissionRequest(drm)
+        val asked = ask(request)!!
+
+        client.onPermissionRequestCanceled(request)
+        asked.grant()
+        asked.dismiss()
+        client.onPermissionRequestCanceled(request)
+
+        verify(exactly = 1) { listener.onProtectedMediaWithdrawn(asked) }
+        verify(exactly = 0) { request.grant(any()) }
+        verify(exactly = 0) { request.deny() }
     }
 
     @Test

@@ -31,8 +31,8 @@ Conséquences à garder en tête :
 - La version du moteur dépend de la TV, pas de nous : ne pas supposer une API WebView récente sans
   vérifier `WebViewCompat` / `WebViewFeature.isFeatureSupported(...)`.
 - Pas d'extensions (pas d'uBlock Origin) : le blocage de pubs est **notre** code.
-- Certains sites refusent les WebViews ou leurs DRM : c'est une limite connue, pas un bug à corriger
-  à tout prix.
+- Certains sites refusent les WebViews ou leur niveau de DRM : c'est une limite connue, pas un bug à corriger
+  à tout prix. OpenCTV, lui, n'interdit pas les vidéos protégées : il demande, site par site (enjeu 4).
 
 ## Périmètre de la version minimale (MVP)
 
@@ -88,6 +88,10 @@ fermer une popup ou faire défiler une page, **le produit a échoué**, quel que
   l'autre. Aucune API stable d'`androidx.webkit` 1.17.1 ne le retire : sa suppression, un temps prévue par Google, a été
   annulée. Le remplacer par une valeur neutre (`Profile.addCustomHeader`) n'est pas fait : l'effet sur les requêtes entre
   domaines (CORS) n'est pas mesuré. À revoir quand `Profile.addHeaderInterceptor`, expérimental, sera stable.
+- **Vidéos protégées (DRM)** : refusées tant que l'utilisateur n'a pas dit oui au site qui demande. Une fois autorisé, ce site
+  reçoit un identifiant lié à la TV, et le module DRM d'Android (Widevine) peut contacter le serveur de certification de Google.
+- **Mots de passe HTTP** (box, NAS) : jamais écrits sur la TV, ni dans l'historique, les journaux ou l'état sauvegardé, ni confiés
+  au clavier ou au remplissage automatique ; oubliés à la fermeture de l'app.
 - Pas de compte, pas de cloud. Les favoris restent sur l'appareil.
 - Toute nouvelle dépendance réseau ou tierce doit être justifiée sous cet angle.
 
@@ -95,9 +99,9 @@ fermer une popup ou faire défiler une page, **le produit a échoué**, quel que
 Une WebView mal configurée est une faille. Par défaut :
 - `allowFileAccess = false`, `allowContentAccess = false`, pas d'accès fichier depuis les URL `file://`.
 - **Aucun `addJavascriptInterface`** exposé aux pages web.
-- **JavaScript injecté : deux exceptions étroites**, toutes deux dans `core/webview/`, à résultat ignoré et échec silencieux :
-  les commandes média constantes du plein écran vidéo, et le **masquage des bandeaux de cookies** (script constant qui
-  n'ajoute qu'un `<style>` avec des règles `display: none !important`). Les sélecteurs viennent uniquement de la liste
+- **JavaScript injecté : deux exceptions étroites**, toutes deux dans `core/webview/`, à échec silencieux et sans rien lire de la
+  page (sauf un oui/non : « la vidéo a été atteinte ») : les commandes média constantes, et le **masquage des bandeaux de
+  cookies** (script constant qui n'ajoute qu'un `<style>` avec des règles `display: none !important`). Les sélecteurs viennent uniquement de la liste
   « EasyList Cookie » téléchargée en HTTPS, validés par une liste blanche stricte (rien de `{ } ; @ \ < url( expression`,
   longueur bornée) puis encodés en JSON, jamais lus dans la page. Page principale http/https seulement ; rien si le
   bloqueur est coupé (globalement ou pour le site) ou si « Bandeaux de cookies » l'est. Détail : `conventions.md`.
@@ -114,7 +118,13 @@ Une WebView mal configurée est une faille. Par défaut :
   client HTTP de l'app (listes de filtres) reste en HTTPS seulement.
 - Une page affichée par exception est signalée dans la barre d'outils (« Non sécurisé », « Certificat non vérifié »).
 - Contenu mixte bloqué (`MIXED_CONTENT_NEVER_ALLOW`), Safe Browsing activé si disponible.
-- Permissions demandées par les pages (caméra, micro, localisation) : refusées par défaut.
+- Permissions demandées par les pages (caméra, micro, MIDI, localisation) : toujours refusées, sans question.
+- **Vidéo protégée (DRM)** : refusée par défaut. Page et lecteur en HTTPS : un panneau nomme le site exact qui demande (celui du
+  lecteur, s'il est intégré à un autre site) et propose de refuser (choix focalisé, comme Retour), d'autoriser jusqu'à la
+  fermeture de l'app, ou de s'en souvenir sur la TV (retirable dans Réglages › Exceptions de sécurité). Après un refus, la page
+  ne peut plus poser la question tant que l'utilisateur ne l'actualise pas ou n'en ouvre pas une autre lui-même.
+- **Page protégée par un mot de passe HTTP** (box, NAS, intranet) : un panneau nomme l'hôte et demande nom d'utilisateur et mot
+  de passe ; il prévient si la page est en HTTP. Seul l'hôte de la page peut demander, jamais une ressource d'un autre site.
 - Seuls les schémas `http`/`https` sont chargés ; les autres (`intent:`, `market:`…) sont filtrés. Seule exception : un
   **cadre** de la page peut afficher un contenu `blob:` ou `data:` fabriqué par la page (lecteur, aperçu), jamais la page
   principale.
@@ -135,7 +145,8 @@ La TV cible a un SoC MediaTek modeste et peu de RAM.
 
 ### 6. Vidéo plein écran
 Les sites vidéo (YouTube web, replays) passent en plein écran via `WebChromeClient.onShowCustomView`.
-Il faut le gérer, sinon la vidéo reste coincée dans la page. Retour quitte le plein écran.
+Il faut le gérer, sinon la vidéo reste coincée dans la page. Retour quitte le plein écran. OK et Lecture/Pause y agissent aussi
+quand le lecteur vient d'un autre site (vidéo intégrée à un article).
 
 ### 7. Nom et marque
 « Chrome » est une marque de Google : ne pas l'utiliser dans le nom affiché, les icônes ou les

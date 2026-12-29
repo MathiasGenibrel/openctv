@@ -10,9 +10,11 @@ import com.openctv.browser.core.navmode.navigationModeOf
 import com.openctv.browser.core.remote.RemoteAction
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import com.openctv.browser.core.security.SiteHost
+import com.openctv.browser.core.webview.HttpAuthRequest
 import com.openctv.browser.core.webview.LoadErrorCause
 import com.openctv.browser.core.webview.MediaCommand
 import com.openctv.browser.core.webview.NavigationDecision
+import com.openctv.browser.core.webview.ProtectedMediaRequest
 import com.openctv.browser.core.webview.RefusedContent
 import com.openctv.browser.core.webview.ScrollDirection
 import com.openctv.browser.core.webview.WebLoadError
@@ -34,6 +36,8 @@ import com.openctv.browser.features.browser.domain.KeyPhase
 import com.openctv.browser.features.browser.domain.PadKey
 import com.openctv.browser.features.browser.domain.HudAutoHide
 import com.openctv.browser.features.browser.domain.LastPageRecorder
+import com.openctv.browser.features.browser.domain.PageQuestion
+import com.openctv.browser.features.browser.domain.PageQuestions
 import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.browser.domain.PageTextFocus
 import com.openctv.browser.features.browser.domain.PendingNavigation
@@ -235,6 +239,12 @@ class BrowserViewModel(
      */
     val layers: StateFlow<BrowserLayers> = _layers.asStateFlow()
 
+    /** Vidéo protégée, mot de passe HTTP : ce que la page demande à l'utilisateur ([BrowserLayers.pageQuestion]). */
+    private val pageQuestions = PageQuestions(securityExceptions) { question ->
+        _layers.update { it.copy(pageQuestion = question) }
+        leaveVideoForQuestion()
+    }
+
     private val _isCursorHelpRequested = MutableStateFlow(true)
     private var cursorHelpJob: Job? = null
 
@@ -336,6 +346,7 @@ class BrowserViewModel(
 
     /** Page, historique et navigation en attente vivent dans la WebView : une WebView neuve n'en a pas. */
     private fun forgetHistory() {
+        pageQuestions.closeAll()
         if (!isPageDisplayed) lostPageUrl = intactPageUrl ?: lostPageUrl
         committedUrl = null
         isCommittedPageFailed = false
@@ -408,6 +419,7 @@ class BrowserViewModel(
             BackAction.CloseHistory -> closeHistory()
             BackAction.CloseAddressInput -> closeAddressInput()
             BackAction.CloseMenu -> closeMenu()
+            BackAction.RefusePageQuestion -> refusePageQuestion()
             BackAction.ExitInterface -> exitInterfaceMode()
             BackAction.CollapseWarningOptions -> setWarningOptionsOpen(false)
             BackAction.GoBackInHistory -> goBackInHistory()
@@ -467,6 +479,7 @@ class BrowserViewModel(
         val isPageShown = (_pageState.value as? PageState.Loading)?.isPageShown == true
         val shownUrl = if (isPageShown) _pageUrl.value else intactPageUrl
         pendingNavigation = null
+        pageQuestions.onNavigationAbandoned()
         if (shownUrl == null) {
             onLoadError(WebLoadError(_pageUrl.value, cause))
             isAbandonedWithoutPage = cause == LoadErrorCause.Unknown
@@ -534,6 +547,42 @@ class BrowserViewModel(
             }
             load(warning.url)
         }
+    }
+
+    override fun onProtectedMediaRequested(request: ProtectedMediaRequest) {
+        val isOtherPageAwaited = pendingNavigation != null && _pageState.value.isVeiled
+        pageQuestions.askProtectedMedia(request, _pageUrl.value, isPageVisible = isPageDisplayed && !isOtherPageAwaited)
+    }
+
+    override fun onProtectedMediaWithdrawn(request: ProtectedMediaRequest) = pageQuestions.onWithdrawn(request)
+
+    override fun onHttpAuthRequested(request: HttpAuthRequest) = pageQuestions.askSignIn(request, isPageVisible = isPageDisplayed)
+
+    /** Vidéo protégée autorisée pour le site de [asked], jusqu'à la fermeture de l'app ou sur la TV si [isRemembered]. */
+    fun allowProtectedMedia(asked: PageQuestion.ProtectedMedia, isRemembered: Boolean) {
+        if (_layers.value.pageQuestion != asked) return
+        viewModelScope.launch {
+            val result = securityExceptions.allow(asked.site, isRemembered)
+            if (result is Resource.Error) showNotice(BrowserNotice.SecurityExceptionNotSaved)
+        }
+        pageQuestions.grant(asked)
+    }
+
+    fun signIn(asked: PageQuestion.SignIn, user: String, password: String) = pageQuestions.signIn(asked, user, password)
+
+    /** « Refuser », « Annuler » ou Retour. Sans son mot de passe, la page demandée laisse la place à celle d'avant. */
+    fun refusePageQuestion() {
+        when (val refused = pageQuestions.refuse()) {
+            is PageQuestion.ProtectedMedia -> showNotice(BrowserNotice.ProtectedMediaRefused(refused.site.host))
+            is PageQuestion.SignIn -> if (refused.isForPage) abandonNavigation(LoadErrorCause.PasswordRequired)
+            null -> Unit
+        }
+    }
+
+    /** Une question ne se voit pas sous une vidéo plein écran, que la vidéo ou la question arrive en premier. */
+    private fun leaveVideoForQuestion() {
+        val layers = _layers.value
+        if (layers.isFullscreen && layers.pageQuestion != null) _commands.trySend(BrowserCommand.ExitFullscreen)
     }
 
     /** Le D-pad pilote désormais la barre d'outils (aussi appelé par « maintenir Haut », #8). */
@@ -627,6 +676,7 @@ class BrowserViewModel(
     /** La page est passée en plein écran vidéo (la vue détient la View du lecteur). */
     fun onFullscreenShown() {
         _layers.update { it.copy(isFullscreen = true) }
+        leaveVideoForQuestion()
     }
 
     /** Le plein écran est terminé (sortie demandée par Retour ou par la page elle-même). */
@@ -700,7 +750,10 @@ class BrowserViewModel(
                 _pageState.value = PageState.Loaded(state.site)
             }
             is PageState.Error -> retry()
-            is PageState.Loaded -> _commands.trySend(BrowserCommand.Reload)
+            is PageState.Loaded -> {
+                pageQuestions.forgetRefusals()
+                _commands.trySend(BrowserCommand.Reload)
+            }
         }
     }
 
@@ -881,6 +934,7 @@ class BrowserViewModel(
     }
 
     override fun onPageStarted(url: String) {
+        pageQuestions.onNewPage()
         pendingNavigation = null
         pageTextFocus.onPageInteraction()
         pageTitle = ""
@@ -1035,6 +1089,7 @@ class BrowserViewModel(
     }
 
     override fun onLoadError(error: WebLoadError) {
+        pageQuestions.closeAll()
         isAbandonedWithoutPage = false
         recordedUrl = null
         pendingNavigation = null
@@ -1089,6 +1144,8 @@ class BrowserViewModel(
     private fun load(url: String) {
         // Déjà demandée (favori appelé deux fois) : la redemander annulerait la première, dont la fin tromperait l'écran.
         if (pendingNavigation?.url == url && _pageState.value.isVeiled) return
+        pageQuestions.closeAll()
+        pageQuestions.forgetRefusals()
         val state = freshStateFor(url)
         val isAllowed = state is PageState.Loading
         // WebView en cours de remplacement : c'est la neuve qui chargera la page ([onWebViewReady]).
@@ -1115,7 +1172,10 @@ class BrowserViewModel(
     }
 
     /** L'écran est quitté : l'adresse d'un site monopage encore en attente est la dernière page. */
-    override fun onCleared() = lastPage.flush()
+    override fun onCleared() {
+        pageQuestions.closeAll()
+        lastPage.flush()
+    }
 
     companion object {
         private const val STOP_TIMEOUT_MS = 5_000L

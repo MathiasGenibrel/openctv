@@ -1,5 +1,6 @@
 package com.openctv.browser.core.webview
 
+import android.webkit.PermissionRequest
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import com.openctv.browser.core.security.SiteException
 import com.openctv.browser.core.security.SiteHost
@@ -112,10 +113,15 @@ class MainFrameTracker {
     fun isMainFrameError(errorUrl: String?): Boolean = SslErrorPolicy.isMainFrameError(errorUrl, requestedUrl)
 }
 
-/** Permissions demandées par les pages (caméra, micro, localisation…) : toujours refusées. */
+/** Permissions demandées par les pages : caméra, micro, MIDI et tout ce qu'on ne connaît pas sont toujours refusés. */
 object PagePermissionPolicy {
-    @Suppress("UNUSED_PARAMETER")
-    fun shouldGrant(resource: String): Boolean = false
+    /**
+     * Seule permission accordable, et seulement après la question posée à l'utilisateur : la vidéo protégée (DRM), demandée
+     * seule. Android ne sait pas accorder une partie d'une demande (`PermissionRequest.grant`) : demandée avec la caméra ou
+     * le micro, elle est refusée avec eux, sans question dont la réponse ne changerait rien.
+     */
+    fun canAskUser(resources: List<String>): Boolean =
+        resources.isNotEmpty() && resources.all { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }
 }
 
 /** Cause d'un échec de la page principale. */
@@ -130,6 +136,9 @@ enum class LoadErrorCause {
 
     /** L'adresse mène à une autre application (`intent:`, `mailto:`…). */
     LinkNotSupported,
+
+    /** La page demande un mot de passe HTTP que l'utilisateur n'a pas donné. */
+    PasswordRequired,
 }
 
 /**

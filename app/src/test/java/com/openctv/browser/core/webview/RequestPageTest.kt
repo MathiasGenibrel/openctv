@@ -72,4 +72,29 @@ class RequestPageTest {
 
         assertThat(page.pageOf("https://player.example.org/embed")).isEqualTo(siteA)
     }
+
+    @Test
+    fun `Given a page waiting for its password When its host asks Then it is for this page, and for a resource once it is on screen`() {
+        page.onPageStarted(siteA)
+        page.onMainFrameRequest("http://nas.maison:8080/admin")
+
+        val awaited = page.pageAskingPassword("NAS.maison")!!
+        assertThat(awaited.isAwaited).isTrue()
+        assertThat(awaited.url).isEqualTo("http://nas.maison:8080/admin")
+        assertThat(awaited.host).isEqualTo("nas.maison")
+        // La page encore affichée peut demander le sien pendant ce temps.
+        assertThat(page.pageAskingPassword("site-a.fr")?.isAwaited).isFalse()
+
+        page.onPageStarted("http://nas.maison:8080/admin")
+        assertThat(page.pageAskingPassword("nas.maison")?.isAwaited).isFalse()
+    }
+
+    @Test
+    fun `Given a page on screen When another host asks for a password Then no page speaks for it`() {
+        page.onPageStarted(siteA)
+
+        listOf("cdn.example.net", "www.site-a.fr", "site-a.fr@evil.example", "", null).forEach { host ->
+            assertThat(page.pageAskingPassword(host)).isNull()
+        }
+    }
 }

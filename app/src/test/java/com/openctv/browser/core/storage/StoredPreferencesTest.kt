@@ -114,7 +114,8 @@ class StoredPreferencesTest {
             it[booleanPreferencesKey("cookie_banner_block_enabled")] = false
             it[stringPreferencesKey("last_page")] = "https://france.tv/direct"
         }
-        alreadyStored("security") { it[stringSetPreferencesKey("site_exceptions")] = setOf("http|192.168.1.10", "cert|nas.maison|ab12") }
+        alreadyStored("security") { it[stringSetPreferencesKey("site_exceptions")] =
+            setOf("http|192.168.1.10", "cert|nas.maison|ab12", "drm|lecteur.example") }
         alreadyStored("page_zoom") { it[stringSetPreferencesKey("site_zooms")] = setOf("arte.tv|50", "wikipedia.org|67") }
         alreadyStored("navigation_mode") { it[stringSetPreferencesKey("element_hosts")] = setOf("wikipedia.org") }
         alreadyStored("adblock") { it[stringSetPreferencesKey("disabled_sites")] = setOf("france.tv") }
@@ -143,7 +144,10 @@ class StoredPreferencesTest {
             ),
         )
         assertThat(koin.get<SecurityExceptionsContract>().persisted.loaded())
-            .containsExactly(SiteException.Http("192.168.1.10"), SiteException.Certificate("nas.maison", "ab12"))
+            .containsExactly(
+                SiteException.Http("192.168.1.10"), SiteException.Certificate("nas.maison", "ab12"),
+                SiteException.ProtectedMedia("lecteur.example"),
+            )
         assertThat(koin.get<PageZoomContract>().sites.loaded())
             .containsExactly(SiteZoom("arte.tv", PageZoom.Half), SiteZoom("wikipedia.org", PageZoom.TwoThirds))
         assertThat(koin.get<NavigationModeContract>().elementHosts.loaded()).containsExactly("wikipedia.org")

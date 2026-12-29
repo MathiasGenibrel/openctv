@@ -2,6 +2,7 @@ package com.openctv.browser.core.webview
 
 import android.graphics.Bitmap
 import android.net.http.SslError
+import android.webkit.HttpAuthHandler
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SafeBrowsingResponse
 import android.webkit.SslErrorHandler
@@ -26,6 +27,7 @@ import java.io.ByteArrayInputStream
  *
  * Fichier à télécharger ou lien vers une autre application : rien n'est lancé, l'écran le dit ([RefusedContent]). Pop-up
  * publicitaire : la page n'a qu'une fenêtre et serait remplacée, il est donc refusé ([isAdPopup]).
+ * Mot de passe HTTP : demandé à l'utilisateur pour l'hôte de la page seulement ([HttpAuthRequest]).
  *
  * Masquage des bandeaux de cookies (seconde exception à l'interdiction d'`evaluateJavascript`, cf. [CosmeticStyleScript]) :
  * décidé par [CosmeticStyleGate], évalué au premier rendu de la page (`onPageCommitVisible`, sinon `onPageFinished`).
@@ -35,6 +37,7 @@ class SecureWebViewClient(
     private val requestInterceptor: RequestInterceptor,
     securityExceptions: SecurityExceptionsContract,
     cosmetics: CosmeticSelectionSource,
+    private val httpAuthMemory: HttpAuthMemory,
     private val requestPage: RequestPage = RequestPage(),
 ) : WebViewClient() {
 
@@ -132,6 +135,12 @@ class SecureWebViewClient(
         requestPage.onNavigationAbandoned()
         listener.onContentRefused(RefusedContent.File, hasGesture = true)
     }
+
+    /**
+     * Chargement arrêté (mot de passe refusé, Arrêter, Retour) : la page demandée ne viendra pas. Retenue, elle ferait passer
+     * une image protégée de son hôte pour cette page, et la question du mot de passe reviendrait sans fin.
+     */
+    fun onLoadingStopped() = requestPage.onNavigationAbandoned()
 
     /** Page signalée par Safe Browsing : l'écran d'alerte du moteur, sans sa proposition d'envoyer un rapport à Google. */
     override fun onSafeBrowsingHit(view: WebView, request: WebResourceRequest, threatType: Int, callback: SafeBrowsingResponse) {
@@ -231,6 +240,7 @@ class SecureWebViewClient(
             return
         }
         handler.cancel()
+        requestPage.onNavigationAbandoned()
         cosmeticStyle.onMainFrameBlocked(error.url)
         val warning = SecurityWarning.InvalidCertificate(
             url = error.url,
@@ -241,6 +251,30 @@ class SecureWebViewClient(
             fingerprint = certificate.fingerprint,
         )
         listener.onLoadError(WebLoadError(error.url, LoadErrorCause.InvalidCertificate, warning))
+    }
+
+    /**
+     * Box, NAS, intranet. Une ressource d'un autre hôte que la page est annulée sans question : rien à l'écran ne dirait à qui
+     * part le mot de passe. Annuler celui de la page arrête aussi son chargement, sinon le moteur afficherait la réponse 401.
+     */
+    override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String?, realm: String?) {
+        val page = requestPage.pageAskingPassword(host).takeUnless { isRendererGone } ?: return handler.cancel()
+        val request = HttpAuthRequest(
+            host = page.host,
+            realm = realm.orEmpty(),
+            isForPage = page.isAwaited,
+            isInClear = page.url.trim().startsWith("http://", ignoreCase = true),
+            isRetry = !handler.useHttpAuthUsernamePassword(),
+            onProceed = { user, password ->
+                httpAuthMemory.onPasswordGiven()
+                handler.proceed(user, password)
+            },
+            onCancel = { stopsPage ->
+                if (stopsPage && !isRendererGone) view.stopLoading()
+                handler.cancel()
+            },
+        )
+        listener.onHttpAuthRequested(request)
     }
 
     private fun emptyPage() = WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(ByteArray(0)))

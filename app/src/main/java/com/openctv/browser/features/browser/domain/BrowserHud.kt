@@ -98,6 +98,9 @@ sealed interface BrowserNotice {
     /** Le choix « toujours autoriser » n'a pas pu être mémorisé : il ne vaut que pour la session. */
     data object SecurityExceptionNotSaved : BrowserNotice
 
+    /** L'utilisateur a refusé la vidéo protégée à [host] : la question ne revient que s'il actualise la page. */
+    data class ProtectedMediaRefused(val host: String) : BrowserNotice
+
     /** Mode [mode] mémorisé pour [host] (hôte exact) : la page l'applique tout de suite. */
     data class NavigationModeChanged(val mode: NavigationMode, val host: String) : BrowserNotice
 

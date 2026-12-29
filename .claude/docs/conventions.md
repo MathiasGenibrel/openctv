@@ -83,6 +83,12 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   plutôt que de désactiver l'écran dessous.
 - Retrait dans une liste : l'élément à focaliser est une règle testée, jamais un calcul écrit dans le composable
   (`indexAfterRemoval`, `core/designsystem` ; `HistoryFocus.afterRemoving` pour l'Historique).
+- **Champ de saisie d'un panneau** : `DpadTextField` (`core/designsystem`), jamais un `BasicTextField` nu. En lecture seule tant
+  qu'il est seulement focalisé, OK ouvre le clavier (et le rouvre si Retour l'a fermé), Haut et Bas en sortent toujours, Gauche et
+  Droite aux deux bouts du texte (`fieldExitOf`, partagé avec la recherche). Identifiants : `FieldPrivacy.Private` ou `Masked`,
+  tenus par `remember` seulement, jamais `rememberSaveable`.
+- **Surcouche qui s'ouvre sans l'utilisateur** (question de la page) : `ignoresOpeningKey` (le OK en cours n'y répond pas), clavier
+  refermé à l'ouverture, focus initial sur le choix qui n'engage à rien.
 - Pas de dépendance au tactile (`android.hardware.touchscreen` non requis dans le manifest).
 - **Veille** : `MainActivity` pose `FLAG_KEEP_SCREEN_ON` sur sa fenêtre, seul endroit qui le décide (accueil, menus, pages,
   vidéo) : l'économiseur d'écran de la TV ne démarre jamais tant qu'OpenCTV est affiché. Pas de `WakeLock` ni de
@@ -116,6 +122,9 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   moteur poste `onPageStarted` sur le thread principal alors que les premières ressources sont déjà demandées sur un thread
   de fond : la page **demandée** fait foi pour les requêtes dont le `Referer` porte son hôte, la page affichée pour les
   autres. Le `Referer` seul ne suffit pas : pour une ressource d'un cadre ou d'une feuille de style tiers, c'est le tiers.
+  Une page demandée qui ne viendra pas doit être oubliée (`onNavigationAbandoned`) : fichier, lien ou certificat refusé, et **tout
+  `stopLoading()`** (`PointerAwareWebView.onLoadingStopped`, câblé par la fabrique). Sinon une image protégée de son hôte passe pour
+  elle, et la question du mot de passe revient sans fin.
 - **Service workers** : hors de toute WebView, donc verrouillés à part et une seule fois par la fabrique
   (`ServiceWorkerControllerCompat`), avec le même bloqueur (`SecureServiceWorkerClient`). Le moteur ne dit pas quelle page
   ils servent : le site vient du `Referer`, sinon de la page affichée. Règle la plus sûre pour un site où l'utilisateur a
@@ -158,6 +167,22 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   exact, `www.` conservé, strict : l'ambiguïté donne `null`, donc aucune exception possible). Session en mémoire
   (`clearSession()` quand l'utilisateur ferme l'app : le processus lui survit), mémorisées dans DataStore sur la TV.
   Ne jamais accorder une exception sans geste explicite de l'utilisateur.
+- **Demandes de la page qui attendent l'utilisateur** (`EngineRequest`) : Android veut **une réponse et une seule** (une seconde
+  lève une exception). La demande la garantit elle-même (`answerOnce`), et `PageQuestions` garantit qu'aucune n'est oubliée : page
+  remplacée, en échec, moteur mort, WebView recréée ou écran quitté = refus (`closeAll`) ; retirée par le moteur
+  (`onPermissionRequestCanceled`) = plus aucune réponse. Nouvelle demande du moteur : passer par là, jamais par un rappel gardé à la main.
+- **Vidéo protégée (DRM)** : `PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID` seulement, demandée **seule** : `grant` ne sait pas
+  accorder une partie d'une demande, un mélange avec la caméra ou le micro est donc refusé en bloc, sans question. Accordée
+  à l'origine exacte (`request.origin`, port compris : `SiteException.ProtectedMedia.of`), page et cadre en HTTPS ; exception de
+  session ou mémorisée, comme les autres. Refus retenu par `PageQuestions` jusqu'à une action de l'utilisateur (`load`, Actualiser),
+  jamais effacé par une navigation de la page elle-même.
+- **Mot de passe HTTP** (`onReceivedHttpAuthRequest`) : le moteur ne dit ni l'adresse ni le cadre, seulement l'hôte ;
+  `RequestPage.pageAskingPassword` décide si c'est la page attendue, une ressource de la page affichée, ou un autre hôte (annulé
+  sans question). Annuler la page attendue appelle `stopLoading()` **avant** `cancel()`, sinon le moteur affiche la réponse 401, souvent
+  vide ; l'écran rend la page d'avant ou l'erreur `PasswordRequired`. Le `realm`, texte choisi par le site, n'est jamais affiché.
+  L'app ne garde aucun mot de passe, mais le moteur les retient tant que le processus vit et **aucune API ne les lui fait
+  oublier** sans effacer aussi les cookies : `HttpAuthMemory` arrête donc le processus à la fermeture de l'app, seulement si un
+  mot de passe a été donné. Ne pas retirer cet arrêt sans autre moyen de tenir la promesse affichée.
 - **Navigation par éléments** (mode par site, `core/navmode`, défaut curseur) : **aucun JavaScript**. Le D-pad est traduit
   par `ElementKeys` (Kotlin pur, testé) en `KeyEvent` Tab / Maj+Tab / Entrée envoyés à la WebView
   (`core/webview/ElementKeyInjector`) ; la page dessine son propre contour (`:focus-visible`) et défile jusqu'à
@@ -255,19 +280,23 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   Limite : une zone que la page a défilée d'elle-même (messagerie ouverte en bas) ne se remonte qu'à Chaîne + ; « Haut »
   maintenu ouvre la barre.
 - Toute API WebView récente passe par `WebViewFeature.isFeatureSupported(...)` (androidx.webkit).
-- `evaluateJavascript` autorisé pour **deux usages seulement**, tous deux dans `core/webview/`, à résultat ignoré et
-  échec silencieux, jamais de JavaScript persistant ni d'`addJavascriptInterface` :
+- `evaluateJavascript` autorisé pour **deux usages seulement**, tous deux dans `core/webview/`, à échec silencieux, jamais de
+  JavaScript persistant ni d'`addJavascriptInterface`. Le résultat est ignoré, sauf **un booléen** (point 1) :
   1. commandes média constantes sur la vidéo de la page, en plein écran **comme hors plein écran** (`MediaCommand` :
      lecture/pause, lecture, pause, saut ±10 s ; déclenchées par les touches média de la télécommande,
      `core/remote/RemoteKeyMap`) : ensemble fermé de scripts constants, aucune donnée de la page ou de l'utilisateur
-     concaténée ;
+     concaténée. **Seule valeur lue d'une page** : le script dit s'il a atteint une vidéo, comparé à `true` exactement
+     (`MediaCommand.isVideoReached`). S'il n'en a atteint aucune en plein écran (lecteur dans le cadre d'un autre site), OK, Lecture
+     et Pause deviennent un tap natif au centre du lecteur (`tapCenter`) ; un saut y reste sans effet.
+     Sans risque parce que ce booléen ne choisit qu'entre rien et ce tap : une page qui ment n'obtient que le clic que l'utilisateur
+     demandait déjà sur elle. Ne jamais lire autre chose, ni décider autre chose avec lui ;
   2. **masquage des bandeaux de cookies** (`CosmeticStyleScript`, liste « EasyList Cookie », réglage « Bandeaux de
      cookies ») : un **modèle de script constant** qui n'ajoute qu'un élément `<style>` et y insère, par
      `CSSStyleSheet.insertRule` (une règle par appel, donc rien ne « sort » de sa règle ; non bloqué par une CSP
      `style-src`), des règles `sélecteur { display: none !important }`. Les sélecteurs viennent **uniquement** de la liste
      compilée (jamais de la page ni de l'utilisateur), passent la liste blanche de `CosmeticSelector` (revérifiée à la
      construction du script), et sont insérés comme tableau JSON de chaînes, jamais concaténés au code. Aucune donnée
-     lue dans la page (hors `document.head` pour y rattacher le `<style>`), aucun résultat exploité. Page principale
+     lue dans la page (hors `document.head` pour y rattacher le `<style>`), résultat ignoré. Page principale
      http/https seulement, page que le garde a laissé s'afficher, une fois par page (`onPageCommitVisible`, sinon
      `onPageFinished`) ; jamais pour une page en échec ou sous avertissement (HTTP, certificat), même si le moteur y
      affiche sa page d'erreur. Ces décisions vivent dans `CosmeticStyleGate` (Kotlin pur, testé) ; `SecureWebViewClient`
@@ -304,7 +333,7 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   `BrowserKeys` ; `onPreviewKeyEvent` ne fait que déléguer. Le plein écran (vue Android hors Compose) lit la même table
   via `FullscreenKeys`.
 - Aiguillage : `BrowserViewModel.onRemoteAction` / `HomeViewModel.onRemoteAction`. Sous une surcouche (saisie, menu,
-  historique, plein écran) rien n'est consommé ; le premier appui d'un HUD masqué ne fait que le réafficher
+  historique, question de la page, plein écran) rien n'est consommé ; le premier appui d'un HUD masqué ne fait que le réafficher
   (`onRemoteKey`, avant l'aiguillage). En navigation par éléments, seule la barre d'une page visible qui charge encore est à
   masquer, et le premier appui agit toujours (`BrowserHud.isRevealKeySwallowed`) : le contour de focus est resté visible.
 - **Champ de saisie de la page** : `onPreviewKeyEvent` passe avant la WebView. Quand un champ éditable de la page a le

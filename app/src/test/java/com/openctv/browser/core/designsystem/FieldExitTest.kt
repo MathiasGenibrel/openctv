@@ -1,11 +1,10 @@
-package com.openctv.browser.features.search
+package com.openctv.browser.core.designsystem
 
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.text.TextRange
 import com.google.common.truth.Truth.assertThat
-import com.openctv.browser.features.search.ui.fieldExitOf
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Test

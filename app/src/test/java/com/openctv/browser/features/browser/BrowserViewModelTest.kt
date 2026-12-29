@@ -3,6 +3,7 @@ package com.openctv.browser.features.browser
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.openctv.browser.core.webview.CosmeticSelection
+import com.openctv.browser.core.webview.HttpAuthMemory
 import com.openctv.browser.core.webview.LoadErrorCause
 import com.openctv.browser.core.webview.PointerAwareWebView
 import com.openctv.browser.core.webview.SecureWebViewClient
@@ -688,7 +689,7 @@ class BrowserViewModelTest {
     fun `Given a page with a title When the user reloads it then adds it to the favorites Then the favorite still has that title`() {
         val viewModel = BrowserViewModel(url, bookmarks)
         viewModel.showPage(url, "Arte - Programmes")
-        val engine = SecureWebViewClient(viewModel, { _, _, _ -> null }, FakeSecurityExceptions(), { CosmeticSelection.EMPTY })
+        val engine = SecureWebViewClient(viewModel, { _, _, _ -> null }, FakeSecurityExceptions(), { CosmeticSelection.EMPTY }, HttpAuthMemory {})
         val webView = mockk<PointerAwareWebView>(relaxed = true)
         every { webView.url } returns url
         every { webView.title } returns "Arte - Programmes"

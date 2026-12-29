@@ -228,12 +228,13 @@ private fun ErrorContent(state: PageState.Error, onRetry: () -> Unit, onHome: ()
 private val LoadErrorCause.isRetryUseful: Boolean
     get() = this != LoadErrorCause.FileNotSupported && this != LoadErrorCause.LinkNotSupported
 
-/** « Impossible d'atteindre » serait faux pour une page qui s'est arrêtée alors qu'elle était affichée, ou un fichier. */
+/** « Impossible d'atteindre » serait faux pour une page arrêtée alors qu'elle était affichée, un fichier, ou un mot de passe non donné. */
 @Composable
 private fun errorTitle(state: PageState.Error): String = when (state.cause) {
     LoadErrorCause.RendererGone -> stringResource(R.string.browser_error_stopped_title)
     LoadErrorCause.FileNotSupported -> stringResource(R.string.browser_error_file_title)
     LoadErrorCause.LinkNotSupported -> stringResource(R.string.browser_error_link_title)
+    LoadErrorCause.PasswordRequired -> stringResource(R.string.browser_error_password_title)
     else -> stringResource(R.string.browser_error_title, state.site)
 }
 
@@ -244,6 +245,7 @@ private fun errorMessageRes(cause: LoadErrorCause): Int = when (cause) {
     LoadErrorCause.RendererGone -> R.string.browser_error_stopped
     LoadErrorCause.FileNotSupported -> R.string.browser_error_file
     LoadErrorCause.LinkNotSupported -> R.string.browser_error_link
+    LoadErrorCause.PasswordRequired -> R.string.browser_error_password
 }
 
 @Preview(device = Devices.TV_1080p)

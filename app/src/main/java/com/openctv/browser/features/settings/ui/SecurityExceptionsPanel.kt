@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
@@ -78,8 +79,8 @@ internal fun SecurityExceptionsPanel(
                 exceptions.forEachIndexed { index, exception ->
                     val mark = exception.mark()
                     ListRow(
-                        icon = mark.icon,
-                        iconTint = mark.color,
+                        icon = mark?.icon ?: OpenCtvIcons.SmartDisplay,
+                        iconTint = mark?.color ?: Color.Unspecified,
                         label = breakableHost(exception.host),
                         supporting = securityExceptionKind(exception),
                         onClick = {
@@ -95,9 +96,11 @@ internal fun SecurityExceptionsPanel(
     }
 }
 
-private fun SiteException.mark() = when (this) {
+/** Marque d'un risque accepté ; la vidéo protégée n'en est pas un : son icône garde la couleur de la ligne. */
+private fun SiteException.mark(): InsecurityMark? = when (this) {
     is SiteException.Http -> InsecurityMark.Http
     is SiteException.Certificate -> InsecurityMark.Certificate
+    is SiteException.ProtectedMedia -> null
 }
 
 @Composable
@@ -105,4 +108,5 @@ private fun securityExceptionKind(exception: SiteException): String = when (exce
     is SiteException.Http -> stringResource(R.string.settings_security_exception_http)
     is SiteException.Certificate ->
         stringResource(R.string.settings_security_exception_certificate, CertificateFingerprint.abbreviated(exception.fingerprint))
+    is SiteException.ProtectedMedia -> stringResource(R.string.settings_security_exception_protected_media)
 }

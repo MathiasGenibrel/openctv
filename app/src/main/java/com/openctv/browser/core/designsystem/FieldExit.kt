@@ -1,4 +1,4 @@
-package com.openctv.browser.features.search.ui
+package com.openctv.browser.core.designsystem
 
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key

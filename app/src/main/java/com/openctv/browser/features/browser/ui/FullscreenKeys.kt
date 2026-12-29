@@ -10,6 +10,7 @@ import com.openctv.browser.core.webview.MediaCommand
  * et flèches ne font rien d'utile) et, si la page reçoit une flèche, Chromium dessine un contour de focus bleu
  * autour du lecteur : toutes ces touches sont donc **consommées** par le conteneur plein écran et traduites en
  * [MediaCommand], uniquement en plein écran (hors plein écran, les touches média passent par [BrowserViewModel.onRemoteAction]). Retour n'en fait pas partie (il quitte le plein écran).
+ * Lecteur hors de portée du script (cadre d'un autre site) : OK, Lecture et Pause deviennent un tap ([MediaCommand.isDoneByTap]).
  * Un appui maintenu ne répète pas OK (pas de clignotement de la lecture) mais répète le saut.
  */
 internal object FullscreenKeys {

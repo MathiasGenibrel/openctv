@@ -27,6 +27,7 @@ class LockedWebViewFactory(
     private val requestInterceptor: RequestInterceptor,
     private val securityExceptions: SecurityExceptionsContract,
     private val cosmetics: CosmeticSelectionSource,
+    private val httpAuthMemory: HttpAuthMemory,
 ) {
     /**
      * Pré-chauffe le moteur (chargement du fournisseur WebView) hors du thread principal, pour que la création
@@ -113,8 +114,9 @@ class LockedWebViewFactory(
             // exception retirée entre-temps). Cf. PageSecurityGuard.
             clearSslPreferences()
             val page = RequestPage().also { currentPage = it }
-            val client = SecureWebViewClient(listener, requestInterceptor, securityExceptions, cosmetics, page)
+            val client = SecureWebViewClient(listener, requestInterceptor, securityExceptions, cosmetics, httpAuthMemory, page)
             webViewClient = client
+            onLoadingStopped = client::onLoadingStopped
             // Aucun téléchargement : sans cet écouteur, un lien vers un fichier n'aurait aucun effet visible.
             setDownloadListener { _, _, _, _, _ -> client.onDownloadOffered() }
             webChromeClient = SecureWebChromeClient(listener, fullscreenHost)

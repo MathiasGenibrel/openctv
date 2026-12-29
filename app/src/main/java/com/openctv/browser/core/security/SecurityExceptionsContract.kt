@@ -14,7 +14,7 @@ interface SecurityExceptionsContract {
     /**
      * [exception] est-elle accordée (session ou mémorisée) ? Synchrone et sans I/O : appelée depuis les
      * callbacks de la WebView. Tant que les exceptions mémorisées ne sont pas lues, seules celles de session
-     * comptent (côté sûr : on avertit plutôt que de laisser passer).
+     * comptent (côté sûr : on avertit, ou on demande, plutôt que de laisser passer).
      */
     fun isAllowed(exception: SiteException): Boolean
 
@@ -24,7 +24,7 @@ interface SecurityExceptionsContract {
      */
     suspend fun allow(exception: SiteException, isRemembered: Boolean): Resource<Unit>
 
-    /** Retire [exception] de la session et de la mémoire : la prochaine visite avertit de nouveau. */
+    /** Retire [exception] de la session et de la mémoire : la prochaine visite avertit, ou demande, de nouveau. */
     suspend fun remove(exception: SiteException): Resource<Unit>
 
     /**
