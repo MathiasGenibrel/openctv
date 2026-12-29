@@ -67,6 +67,12 @@ android {
     }
 }
 
+// Build de profilage sous son propre identifiant : régénérer le Baseline Profile n'installe ni ne désinstalle l'app de
+// l'utilisateur, dont les favoris et les réglages sont conservés.
+androidComponents {
+    onVariants(selector().withBuildType("nonMinifiedRelease")) { it.applicationId.set("com.openctv.browser.profile") }
+}
+
 kotlin {
     jvmToolchain(17)
 }
