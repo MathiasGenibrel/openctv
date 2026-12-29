@@ -15,8 +15,14 @@ class CompiledFilters private constructor(private val rulesByDomain: Map<String,
         val EMPTY = CompiledFilters(emptyMap())
 
         fun of(rules: Iterable<NetworkRule>): CompiledFilters {
-            val grouped = rules.groupBy { it.domain }
-            return if (grouped.isEmpty()) EMPTY else CompiledFilters(HashMap(grouped))
+            val byDomain = HashMap<String, List<NetworkRule>>()
+            for (rule in rules) {
+                val known = byDomain[rule.domain]
+                // Presque tous les domaines n'ont qu'une règle : liste d'un élément, sans la capacité de réserve d'une
+                // ArrayList (`groupBy` en garde une par domaine, 4,4 Mo de tas pour EasyList).
+                byDomain[rule.domain] = if (known == null) listOf(rule) else known + rule
+            }
+            return if (byDomain.isEmpty()) EMPTY else CompiledFilters(byDomain)
         }
     }
 }

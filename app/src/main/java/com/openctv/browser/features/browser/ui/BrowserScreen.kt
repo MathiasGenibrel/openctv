@@ -156,7 +156,7 @@ fun BrowserScreen(
     Box(rootModifier) {
         BrowserContent(
             pageState = pageState,
-            pageView = { PageView(webView, pageZoom, isVisible = pageState !is PageState.Error) },
+            pageView = { PageView(webView, pageZoom, isVisible = pageState !is PageState.Error, isCovered = layers.isPageCovered) },
             onRetry = viewModel::retry,
             onHome = onHome,
             retryFocus = focus.retry,

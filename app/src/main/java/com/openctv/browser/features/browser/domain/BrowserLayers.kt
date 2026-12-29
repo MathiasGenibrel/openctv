@@ -28,6 +28,9 @@ data class BrowserLayers(
     /** Une surcouche modale a le focus : les touches de bascule page ↔ interface lui sont laissées. */
     val isOverlayOpen: Boolean get() = isAddressInputOpen || isMenuOpen || isFullscreen || isHistoryOpen
 
+    /** Une surcouche opaque recouvre toute la page : elle reste vivante dessous, mais la dessiner ne montrerait rien. */
+    val isPageCovered: Boolean get() = isAddressInputOpen || isHistoryOpen
+
     val isInterfaceMode: Boolean get() = mode == BrowserMode.Interface
 }
 

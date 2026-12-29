@@ -66,6 +66,16 @@ class BrowserLayersTest {
     }
 
     @Test
+    fun `Given a full screen overlay When the page is under it Then it is covered and a side menu or a video leaves it uncovered`() {
+        assertThat(BrowserLayers(addressInput = input).isPageCovered).isTrue()
+        assertThat(BrowserLayers(isHistoryOpen = true).isPageCovered).isTrue()
+
+        assertThat(BrowserLayers().isPageCovered).isFalse()
+        assertThat(BrowserLayers(isMenuOpen = true, mode = BrowserMode.Interface).isPageCovered).isFalse()
+        assertThat(BrowserLayers(isFullscreen = true).isPageCovered).isFalse()
+    }
+
+    @Test
     fun `Given the page mode When a page is loading Then the toolbar shows its progress without taking the focus`() {
         val hud = browserHudOf(BrowserLayers(), PageState.Loading("arte.tv", 0.3f))
 
