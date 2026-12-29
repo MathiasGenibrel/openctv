@@ -47,6 +47,15 @@ interface WebPageListener {
      */
     fun onUrlChanged(url: String, canGoBack: Boolean, canGoForward: Boolean)
 
+    /** La page (ou un cadre) veut lire une vidéo protégée : [request] attend une réponse, tout de suite ou après une question. */
+    fun onProtectedMediaRequested(request: ProtectedMediaRequest)
+
+    /** Le moteur n'attend plus de réponse à [request] (page quittée, demande abandonnée) : la question disparaît. */
+    fun onProtectedMediaWithdrawn(request: ProtectedMediaRequest)
+
+    /** Le serveur demande un mot de passe pour la page ou une ressource de son hôte : [request] attend une réponse. */
+    fun onHttpAuthRequested(request: HttpAuthRequest)
+
     /**
      * Le moteur de rendu de la page est mort (plantage, ou RAM reprise par Android) : sa WebView est inutilisable et
      * doit être remplacée. Dernier événement qu'elle envoie.

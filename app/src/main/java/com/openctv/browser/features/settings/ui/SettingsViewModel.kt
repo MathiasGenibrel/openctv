@@ -37,7 +37,7 @@ data class SettingsUiState(
     val isUnreadable: Boolean = false,
     /** Favoris proposés comme sites de démarrage. */
     val bookmarks: List<Bookmark> = emptyList(),
-    /** Exceptions de sécurité mémorisées (hôtes HTTP autorisés, certificats de confiance), triées par hôte. */
+    /** Exceptions de sécurité mémorisées (hôtes HTTP autorisés, certificats de confiance, vidéos protégées), triées par hôte. */
     val securityExceptions: List<SiteException> = emptyList(),
     /** Exceptions illisibles pour le moment : la liste vide ne veut pas dire qu'il n'y en a aucune. */
     val areSecurityExceptionsUnreadable: Boolean = false,
@@ -154,7 +154,7 @@ class SettingsViewModel(
 
     fun setCookieBannerBlockEnabled(isEnabled: Boolean) = save { settings.setCookieBannerBlockEnabled(isEnabled) }
 
-    /** Retire une exception de sécurité : la prochaine visite du site affiche de nouveau l'avertissement. */
+    /** Retire une exception de sécurité : la prochaine visite du site ramène l'avertissement ou la question. */
     fun removeSecurityException(exception: SiteException) = save { securityExceptions.remove(exception) }
 
     fun toggleClearStep(step: ClearDataStep) = clearing.update { it.copy(selection = it.selection.toggled(step)) }

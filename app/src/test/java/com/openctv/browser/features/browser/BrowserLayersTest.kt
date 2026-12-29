@@ -5,6 +5,7 @@ import com.openctv.browser.core.webview.LoadErrorCause
 import com.openctv.browser.features.browser.domain.BackAction
 import com.openctv.browser.features.browser.domain.BrowserLayers
 import com.openctv.browser.features.browser.domain.BrowserMode
+import com.openctv.browser.features.browser.domain.PageQuestion
 import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.browser.domain.PageUnderError
 import com.openctv.browser.features.browser.domain.backAction
@@ -31,6 +32,38 @@ class BrowserLayersTest {
             assertThat(layers.backAction(canGoBack = true)).isEqualTo(expected)
         }
         assertThat(BrowserLayers().backAction(canGoBack = false)).isEqualTo(BackAction.LeaveBrowser)
+    }
+
+    private val question = PageQuestion.SignIn("nas.maison", realm = "", isForPage = true, isInClear = false)
+
+    @Test
+    fun `Given a question of the page When the menu, the address input, the history or a video is above it Then it waits and Back closes them first`() {
+        val asked = BrowserLayers(mode = BrowserMode.Interface, pageQuestion = question)
+        val above = mapOf(
+            asked.copy(isMenuOpen = true) to BackAction.CloseMenu,
+            asked.copy(addressInput = input) to BackAction.CloseAddressInput,
+            asked.copy(isHistoryOpen = true) to BackAction.CloseHistory,
+            asked.copy(isFullscreen = true) to BackAction.ExitFullscreen,
+        )
+
+        above.forEach { (layers, expected) ->
+            assertThat(layers.isPageQuestionShown).isFalse()
+            assertThat(layers.backAction(canGoBack = true)).isEqualTo(expected)
+        }
+        assertThat(asked.isPageQuestionShown).isTrue()
+        assertThat(asked.backAction(canGoBack = true, isLoadingCancelable = true)).isEqualTo(BackAction.RefusePageQuestion)
+    }
+
+    @Test
+    fun `Given a question of the page When it shows Then it takes every key from the page without hiding it`() {
+        val layers = BrowserLayers(pageQuestion = question)
+        val hud = browserHudOf(layers, PageState.Loaded("nas.maison"), isCursorHelpRequested = true, isIdle = true)
+
+        assertThat(layers.isOverlayOpen).isTrue()
+        assertThat(layers.isBackHandledByBrowser).isTrue()
+        assertThat(layers.isPageCovered).isFalse()
+        assertThat(hud.isCursorVisible).isFalse()
+        assertThat(hud.isRevealKeySwallowed).isFalse()
     }
 
     @Test

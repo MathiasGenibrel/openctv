@@ -58,6 +58,7 @@ object OpenCtvIcons {
     val Search: Painter @Composable get() = painterResource(R.drawable.ic_search)
     val Settings: Painter @Composable get() = painterResource(R.drawable.ic_settings)
     val Shield: Painter @Composable get() = painterResource(R.drawable.ic_shield)
+    val SmartDisplay: Painter @Composable get() = painterResource(R.drawable.ic_smart_display)
     val Speed: Painter @Composable get() = painterResource(R.drawable.ic_speed)
     val Star: Painter @Composable get() = painterResource(R.drawable.ic_star)
     val StarFilled: Painter @Composable get() = painterResource(R.drawable.ic_star_filled)

@@ -6,11 +6,17 @@ import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 
-/** Client de base : progression, plein écran vidéo délégué à la vue ; permissions et géolocalisation des pages refusées. */
+/**
+ * Client de base : progression, plein écran vidéo délégué à la vue ; permissions et géolocalisation des pages refusées, sauf la
+ * vidéo protégée, dont l'écran décide ([PagePermissionPolicy]).
+ */
 class SecureWebChromeClient(
     private val listener: WebPageListener,
     private val fullscreenHost: FullscreenHost,
 ) : WebChromeClient() {
+
+    /** Demandes sans réponse : le moteur retire les siennes en désignant le même objet. */
+    private val awaited = mutableMapOf<PermissionRequest, ProtectedMediaRequest>()
 
     override fun onShowCustomView(view: View, callback: CustomViewCallback) {
         fullscreenHost.onShow(view, callback)
@@ -38,8 +44,21 @@ class SecureWebChromeClient(
     }
 
     override fun onPermissionRequest(request: PermissionRequest) {
-        val granted = request.resources.filter(PagePermissionPolicy::shouldGrant)
-        if (granted.isEmpty()) request.deny() else request.grant(granted.toTypedArray())
+        if (!PagePermissionPolicy.canAskUser(request.resources.toList())) return request.deny()
+        val asked = ProtectedMediaRequest(request.origin.toString()) { isGranted ->
+            awaited -= request
+            // La ressource est nommée, jamais recopiée de la demande : rien d'autre ne peut être accordé.
+            if (isGranted) request.grant(arrayOf(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)) else request.deny()
+        }
+        awaited[request] = asked
+        listener.onProtectedMediaRequested(asked)
+    }
+
+    /** Page quittée ou demande abandonnée : le moteur n'attend plus de réponse, la question se retire de l'écran. */
+    override fun onPermissionRequestCanceled(request: PermissionRequest) {
+        val asked = awaited.remove(request) ?: return
+        asked.withdraw()
+        listener.onProtectedMediaWithdrawn(asked)
     }
 
     override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {

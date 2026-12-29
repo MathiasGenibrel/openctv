@@ -58,6 +58,7 @@ import com.openctv.browser.core.designsystem.OpenCtvIcons
 import com.openctv.browser.core.designsystem.OpenCtvShapes
 import com.openctv.browser.core.designsystem.OpenCtvTheme
 import com.openctv.browser.core.designsystem.OverscanSafeArea
+import com.openctv.browser.core.designsystem.fieldExitOf
 import com.openctv.browser.core.designsystem.focusRingBorder
 import com.openctv.browser.core.designsystem.focusTrap
 import com.openctv.browser.features.search.domain.SearchMode

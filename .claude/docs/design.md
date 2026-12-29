@@ -66,6 +66,7 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
   l'accueil) → `OpenCtvIconButton(isRingFromFocus = true)` : anneau `focusRing` lu sur le focus réel (la surface
   tv-material peut manquer l'événement de focus et ne pas se dessiner focalisée), sans anneau de surface ni
   agrandissement au focus (il recouvrirait l'écart de 2 dp). Ce bouton ne grossit donc pas, contrairement aux autres.
+- Champ de saisie d'un panneau (`DpadTextField` : page de démarrage, connexion) : anneau `secondary` comme un bouton.
 - Champ de saisie (Recherche) : son bord sert d'indicateur, 3 dp `primary` quand le champ lui-même a le focus, 1 dp
   `outlineVariant` sinon (focus sur Retour, la croix ou une suggestion) : un seul élément paraît focalisé à la fois.
 - Tuile de favori focalisée : fond `primaryContainer`, textes `onPrimaryContainer`, monogramme qui se
@@ -127,9 +128,20 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
   d'une source unique, `core/designsystem/InsecurityMark`, partagée par la barre, l'illustration d'avertissement et
   Réglages › Exceptions de sécurité.
 - **Réglages / Exceptions de sécurité** `89-2013` : ligne « Exceptions de sécurité » (nombre) → panneau latéral
-  380 dp listant hôte, type (HTTP / certificat + empreinte abrégée) ; OK retire l'exception (le focus passe à la
+  380 dp listant hôte, type (HTTP / certificat + empreinte abrégée / « Vidéos protégées (DRM) autorisées », icône
+  `smart_display` dans la couleur de la ligne : pas un danger) ; OK retire l'exception (le focus passe à la
   ligne suivante, au bouton Fermer s'il n'en reste plus) ; icône de tête `no_encryption` `tertiary` (HTTP) ou
   `gpp_bad` `error` (certificat), icône de fin `delete` ; Retour : panneau → Réglages.
+- **Navigation / Question de la page** (hors Figma, même dialogue que « Historique / Confirmation ») : scrim 60 % + panneau
+  `surfaceContainerHigh` Extra-large 28, 480 dp, titre headlineSmall, texte bodyMedium. Hôte entier, coupé aux points.
+  - **Vidéo protégée** (centré) : « Autoriser la vidéo protégée ? », le site qui demande (et la page qui l'affiche, s'ils diffèrent),
+    la portée de chaque choix ; boutons empilés « Refuser » (filled, **focalisé**), « Autoriser cette fois » et « Toujours autoriser
+    sur cette TV » (tonal). Refus : snackbar « Vidéo protégée refusée pour <hôte>. Actualisez la page pour choisir de nouveau. »
+  - **Connexion** (calé en haut, le clavier couvre le bas) : « Connexion à <hôte> », explication, remplacée par « Nom d'utilisateur
+    ou mot de passe refusé par le site. » en `error` après un refus ; en HTTP, « le mot de passe part en clair » en `tertiary` ;
+    champs `surfaceContainerHighest` Medium « Nom d'utilisateur » (**focalisé**, ou le mot de passe si le nom est déjà connu) et
+    « Mot de passe » masqué, « OK pour saisir » quand ils sont vides ; « Annuler » (texte) et « Se connecter » (filled) à droite.
+    Annulé sans page où revenir : écran d'erreur « Cette page demande un mot de passe », « Réessayer » focalisé.
 - **Navigation / Plein écran** `6-6283` : page seule (HUD masqué) — note `6-6294`.
 - **Menu navigateur** `94:2416` (remplace `6-3518`) : panneau latéral droit, scrim, groupes **Vibrant**
   (`tertiaryContainer`, Large 16) : [Bloqueur de pubs (switch, « 12 requêtes bloquées sur ce site »), Ajouter aux

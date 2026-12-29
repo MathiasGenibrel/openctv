@@ -4,7 +4,7 @@ import com.openctv.browser.features.search.domain.SearchRequest
 
 /**
  * Ce qui recouvre la page, de la couche la plus haute à la plus basse : plein écran vidéo > historique > saisie d'adresse > menu >
- * mode interface > page. La couche la plus haute capte Retour ([backAction]) et le D-pad avant les autres.
+ * question de la page > mode interface > page. La couche la plus haute capte Retour ([backAction]) et le D-pad avant les autres.
  *
  * Une seule valeur pour toutes les couches : chaque transition est atomique, l'écran ne voit jamais
  * d'état intermédiaire (ex. saisie fermée mais mode interface pas encore quitté).
@@ -22,11 +22,21 @@ data class BrowserLayers(
     val isWarningOptionsOpen: Boolean = false,
     /** Historique ouvert en surcouche plein écran (depuis le menu, qui s'est fermé) : il traite Retour lui-même. */
     val isHistoryOpen: Boolean = false,
+    /**
+     * Question de la page (vidéo protégée, mot de passe) en attente de réponse. Posée pendant que l'utilisateur est dans le menu,
+     * la saisie ou l'historique, elle attend qu'il en sorte ([isPageQuestionShown]) ; le plein écran, lui, se ferme pour elle.
+     */
+    val pageQuestion: PageQuestion? = null,
 ) {
     val isAddressInputOpen: Boolean get() = addressInput != null
 
     /** Une surcouche modale a le focus : les touches de bascule page ↔ interface lui sont laissées. */
-    val isOverlayOpen: Boolean get() = isAddressInputOpen || isMenuOpen || isFullscreen || isHistoryOpen
+    val isOverlayOpen: Boolean get() = isAboveQuestionOpen || pageQuestion != null
+
+    private val isAboveQuestionOpen: Boolean get() = isAddressInputOpen || isMenuOpen || isFullscreen || isHistoryOpen
+
+    /** La question est la couche la plus haute : affichée et focalisée. Composée sous une autre, elle lui prendrait le focus. */
+    val isPageQuestionShown: Boolean get() = pageQuestion != null && !isAboveQuestionOpen
 
     /** Une surcouche opaque recouvre toute la page : elle reste vivante dessous, mais la dessiner ne montrerait rien. */
     val isPageCovered: Boolean get() = isAddressInputOpen || isHistoryOpen
@@ -42,7 +52,11 @@ data class BrowserLayers(
 
 /** Effet de la touche Retour, décidé par [backAction]. */
 enum class BackAction {
-    ExitFullscreen, CloseHistory, CloseAddressInput, CloseMenu, ExitInterface,
+    ExitFullscreen, CloseHistory, CloseAddressInput, CloseMenu,
+
+    /** Question de la page : Retour répond non. */
+    RefusePageQuestion,
+    ExitInterface,
 
     /** Avertissement de sécurité aux options avancées dépliées : on les replie, sans quitter l'avertissement. */
     CollapseWarningOptions,
@@ -93,6 +107,7 @@ fun BrowserLayers.backAction(
         isHistoryOpen -> BackAction.CloseHistory
         isAddressInputOpen -> BackAction.CloseAddressInput
         isMenuOpen -> BackAction.CloseMenu
+        pageQuestion != null -> BackAction.RefusePageQuestion
         isInterfaceMode -> BackAction.ExitInterface
         isWarningOptionsOpen -> BackAction.CollapseWarningOptions
         isPreviousPageShownAgain -> BackAction.DismissError

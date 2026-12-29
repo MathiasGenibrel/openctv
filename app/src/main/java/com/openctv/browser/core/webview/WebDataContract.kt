@@ -11,7 +11,8 @@ import com.openctv.browser.core.common.Resource
 interface WebDataContract {
     /**
      * Cookies, stockage web (localStorage, IndexedDB, service workers et leur Cache Storage), cache HTTP et identifiants
-     * d'authentification HTTP de tous les sites : l'utilisateur est déconnecté partout. Les exceptions de sécurité, les
+     * d'authentification HTTP de tous les sites : l'utilisateur est déconnecté partout. Ces identifiants ne sont jamais écrits sur
+     * la TV ; un moteur ancien ne les oublie qu'à la fermeture de l'app ([HttpAuthMemory]). Les exceptions de sécurité, les
      * zooms par site et les favoris ne sont pas ici et ne sont pas touchés. Le succès dit ce qui a pu rester.
      */
     suspend fun clearSiteData(): Resource<SiteDataErasure>

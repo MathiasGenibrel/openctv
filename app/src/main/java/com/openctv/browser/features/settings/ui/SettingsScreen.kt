@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,18 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -53,6 +42,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.openctv.browser.R
 import com.openctv.browser.core.designsystem.breakableHost
+import com.openctv.browser.core.designsystem.DpadTextField
 import com.openctv.browser.core.designsystem.InsecurityMark
 import com.openctv.browser.core.designsystem.ListGroup
 import com.openctv.browser.core.designsystem.OpenCtvButton
@@ -75,12 +65,10 @@ import com.openctv.browser.core.designsystem.ListSwitchRow
 import com.openctv.browser.core.designsystem.OpenCtvColors
 import com.openctv.browser.core.designsystem.OpenCtvIconButton
 import com.openctv.browser.core.designsystem.OpenCtvIcons
-import com.openctv.browser.core.designsystem.OpenCtvShapes
 import com.openctv.browser.core.designsystem.OpenCtvSnackbar
 import com.openctv.browser.core.designsystem.OpenCtvTheme
 import com.openctv.browser.core.designsystem.OverscanSafeArea
 import com.openctv.browser.core.designsystem.SidePanelOverlay
-import com.openctv.browser.core.designsystem.focusRing
 import com.openctv.browser.core.designsystem.focusRingBorder
 import com.openctv.browser.core.designsystem.appPluralStringResource
 import com.openctv.browser.features.bookmarks.domain.Bookmark
@@ -584,8 +572,8 @@ private fun SecurityExceptionsPanel(
                 exceptions.forEachIndexed { index, exception ->
                     val mark = exception.mark()
                     ListRow(
-                        icon = mark.icon,
-                        iconTint = mark.color,
+                        icon = mark?.icon ?: OpenCtvIcons.SmartDisplay,
+                        iconTint = mark?.color ?: Color.Unspecified,
                         label = breakableHost(exception.host),
                         supporting = securityExceptionKind(exception),
                         onClick = {
@@ -601,9 +589,11 @@ private fun SecurityExceptionsPanel(
     }
 }
 
-private fun SiteException.mark() = when (this) {
+/** Marque d'un risque accepté ; la vidéo protégée n'en est pas un : son icône garde la couleur de la ligne. */
+private fun SiteException.mark(): InsecurityMark? = when (this) {
     is SiteException.Http -> InsecurityMark.Http
     is SiteException.Certificate -> InsecurityMark.Certificate
+    is SiteException.ProtectedMedia -> null
 }
 
 @Composable
@@ -611,6 +601,7 @@ private fun securityExceptionKind(exception: SiteException): String = when (exce
     is SiteException.Http -> stringResource(R.string.settings_security_exception_http)
     is SiteException.Certificate ->
         stringResource(R.string.settings_security_exception_certificate, CertificateFingerprint.abbreviated(exception.fingerprint))
+    is SiteException.ProtectedMedia -> stringResource(R.string.settings_security_exception_protected_media)
 }
 
 /** Liste de radios : le focus initial est sur l'option sélectionnée. */
@@ -750,7 +741,7 @@ private fun StartPagePanel(
             is StartPage.Site -> siteFocus
         }.requestFocus()
     }
-    var address by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf(TextFieldValue()) }
 
     // padding après verticalScroll : marge dans le contenu défilant, pour que l'anneau de focus (5 dp) et
     // l'agrandissement des lignes ne soient jamais rognés par la zone de défilement.
@@ -802,11 +793,13 @@ private fun StartPagePanel(
         } else {
             SectionLabel(stringResource(R.string.settings_start_type_address))
         }
-        AddressField(
+        DpadTextField(
             value = address,
             onValueChange = { address = it },
-            onDone = { onSelectStartSite(address) },
+            onDone = { onSelectStartSite(address.text) },
             modifier = Modifier.focusRequester(addressFocus),
+            placeholder = stringResource(R.string.settings_start_address_hint),
+            keyboardType = KeyboardType.Uri,
         )
     }
 }
@@ -851,67 +844,6 @@ private fun BookmarkChip(bookmark: Bookmark, isSelected: Boolean, onClick: () ->
         )
     }
 }
-
-/**
- * Champ d'adresse : se focalise comme un bouton (lecture seule, sans clavier) ; OK lance la saisie et ouvre le
- * clavier système, la validation (✓) le referme et rend le champ à la navigation au D-pad.
- */
-@Composable
-private fun AddressField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var isEditing by remember { mutableStateOf(false) }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(isEditing) {
-        if (isEditing) keyboard?.show() else keyboard?.hide()
-    }
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .focusRing(OpenCtvShapes.Medium)
-            .background(OpenCtvColors.SurfaceContainerHighest, OpenCtvShapes.Medium)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            readOnly = !isEditing,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = OpenCtvColors.OnSurface),
-            cursorBrush = SolidColor(OpenCtvColors.Primary),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = {
-                isEditing = false
-                onDone()
-            }),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { if (!it.isFocused) isEditing = false }
-                .onPreviewKeyEvent { event ->
-                    val isOkPress = event.key.isOk && event.type == KeyEventType.KeyDown
-                    val shouldStartEditing = isOkPress && !isEditing
-                    if (shouldStartEditing) isEditing = true
-                    shouldStartEditing
-                },
-            decorationBox = { inner ->
-                if (value.isEmpty()) {
-                    Text(
-                        stringResource(R.string.settings_start_address_hint),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = OpenCtvColors.OnSurfaceVariant,
-                    )
-                }
-                inner()
-            },
-        )
-    }
-}
-
-private val Key.isOk: Boolean
-    get() = this == Key.DirectionCenter || this == Key.Enter || this == Key.NumPadEnter
 
 private val PreviewBookmarks = listOf(
     Bookmark("https://arte.tv", "Arte", Instant.EPOCH),

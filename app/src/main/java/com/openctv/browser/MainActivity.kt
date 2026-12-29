@@ -32,6 +32,7 @@ import com.openctv.browser.core.common.Resource
 import com.openctv.browser.core.history.PageVisitsContract
 import com.openctv.browser.core.navmode.NavigationModeContract
 import com.openctv.browser.core.security.SecurityExceptionsContract
+import com.openctv.browser.core.webview.HttpAuthMemory
 import com.openctv.browser.core.webview.LockedWebViewFactory
 import com.openctv.browser.core.webview.WebDataContract
 import com.openctv.browser.core.zoom.PageZoomContract
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity() {
     private val webViewFactory: LockedWebViewFactory by inject()
     private val recentSearches: RecentSearchesContract by inject()
     private val securityExceptions: SecurityExceptionsContract by inject()
+    private val httpAuthMemory: HttpAuthMemory by inject()
     private val pageZoom: PageZoomContract by inject()
     private val navigationModes: NavigationModeContract by inject()
     private val history: HistoryContract by inject()
@@ -161,6 +163,8 @@ class MainActivity : ComponentActivity() {
                                     // Ici aussi, pas seulement dans onDestroy : relancée aussitôt, l'app démarre avant lui.
                                     securityExceptions.clearSession()
                                     finish()
+                                    // En dernier : le processus s'arrête ici si un mot de passe HTTP a été donné.
+                                    httpAuthMemory.forgetOnExit()
                                 },
                                 searchInput = { request ->
                                     SearchInput(request, onOpen = home::onAddressChosen, onClose = home::onSearchClosed)
@@ -285,9 +289,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        // L'app est fermée (récents compris), pas seulement recréée : fin des exceptions de sécurité « jusqu'à la fermeture ».
+        // L'app est fermée (récents compris), pas seulement recréée : fin des exceptions de sécurité « jusqu'à la fermeture » et
+        // des mots de passe HTTP.
         if (isFinishing) securityExceptions.clearSession()
         super.onDestroy()
+        if (isFinishing) httpAuthMemory.forgetOnExit()
     }
 
     /** Saisie d'adresse / recherche en surcouche de l'écran qui l'ouvre, avec un ViewModel neuf à chaque ouverture. */

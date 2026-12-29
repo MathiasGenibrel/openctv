@@ -21,6 +21,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.openctv.browser.core.webview.FullscreenHost
 import com.openctv.browser.core.webview.MediaCommand
+import com.openctv.browser.core.webview.tapCenter
 
 /**
  * Où le lecteur plein écran est monté. [show] et [hide] sont appelés sur le thread principal, [show] **dans**
@@ -84,6 +85,11 @@ internal class BrowserFullscreen(
     }
 }
 
+/** Envoie une commande à la vidéo de la page ; [send] rappelle `onNoVideo` si aucune n'est à la portée du script. */
+internal fun interface PlayerCommandSender {
+    fun send(command: MediaCommand, onNoVideo: () -> Unit)
+}
+
 /**
  * Monte le lecteur **directement dans le `decorView`** de la fenêtre (montage prévu par Android pour
  * `onShowCustomView`), plein écran dès l'attachement, avec le focus Android pour que OK / flèches atteignent
@@ -101,7 +107,7 @@ internal class BrowserFullscreen(
 internal class DecorFullscreenPresenter(
     private val activity: Activity,
     private val backDispatcher: OnBackPressedDispatcher?,
-    private val onMediaCommand: (MediaCommand) -> Unit = {},
+    private val onMediaCommand: PlayerCommandSender,
 ) : FullscreenPresenter {
     private var container: FullscreenContainer? = null
 
@@ -133,7 +139,7 @@ internal class DecorFullscreenPresenter(
 private class FullscreenContainer(
     context: Context,
     private val backDispatcher: OnBackPressedDispatcher?,
-    private val onMediaCommand: (MediaCommand) -> Unit,
+    private val onMediaCommand: PlayerCommandSender,
 ) : FrameLayout(context) {
     init {
         setBackgroundColor(Color.BLACK)
@@ -164,10 +170,18 @@ private class FullscreenContainer(
             return true
         }
         if (FullscreenKeys.isPlayerKey(event.keyCode)) {
-            FullscreenKeys.commandFor(event.keyCode, event.action, event.repeatCount)?.let(onMediaCommand)
+            FullscreenKeys.commandFor(event.keyCode, event.action, event.repeatCount)?.let(::sendToPlayer)
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * Lecteur dans le cadre d'un autre site : aucun script ne l'atteint, un tap sur lui fait l'affaire. La réponse arrive un
+     * peu après la touche : plein écran quitté entre-temps, il n'y a plus de vue à toucher, jamais la page à sa place.
+     */
+    private fun sendToPlayer(command: MediaCommand) = onMediaCommand.send(command) {
+        if (command.isDoneByTap) getChildAt(0)?.tapCenter()
     }
 }
 

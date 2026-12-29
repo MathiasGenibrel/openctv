@@ -1,6 +1,7 @@
 package com.openctv.browser.core.webview
 
 import android.net.http.SslError
+import android.webkit.HttpAuthHandler
 import android.webkit.SafeBrowsingResponse
 import android.webkit.SslErrorHandler
 import com.google.common.truth.Truth.assertThat
@@ -23,7 +24,10 @@ class SecureWebViewClientTest {
     private val webView = mockk<PointerAwareWebView>(relaxed = true)
     private val exceptions = FakeSecurityExceptions()
     private val interceptor = mockk<RequestInterceptor>(relaxed = true)
-    private val client = SecureWebViewClient(listener, interceptor, exceptions, cosmetics = { CosmeticSelection.EMPTY })
+    private var isProcessEnded = false
+    private val httpAuthMemory = HttpAuthMemory { isProcessEnded = true }
+    private val client =
+        SecureWebViewClient(listener, interceptor, exceptions, cosmetics = { CosmeticSelection.EMPTY }, httpAuthMemory)
 
     private val httpUrl = "http://192.168.1.10/"
     private val nasUrl = "https://nas.maison/"
@@ -237,6 +241,150 @@ class SecureWebViewClientTest {
 
         verify(exactly = 1) { interceptor.intercept("https://cdn.example/app.js", "https://site-b.fr/", false) }
         verify(exactly = 1) { interceptor.intercept("https://cdn.example/logo.png", url, false) }
+    }
+
+    // --- Mot de passe HTTP
+
+    /** Demande remontée à l'écran pour [host] ; [isFirstTry] faux : le serveur vient de refuser un mot de passe. */
+    private fun askPassword(handler: HttpAuthHandler, host: String, isFirstTry: Boolean = true): HttpAuthRequest? {
+        val asked = mutableListOf<HttpAuthRequest>()
+        every { handler.useHttpAuthUsernamePassword() } returns isFirstTry
+        every { listener.onHttpAuthRequested(capture(asked)) } answers { }
+        client.onReceivedHttpAuthRequest(webView, handler, host, "zone")
+        return asked.singleOrNull()
+    }
+
+    private val authHandler = mockk<HttpAuthHandler>(relaxed = true)
+
+    @Test
+    fun `Given a NAS page protected by a password When the user signs in Then the server gets it once and the app must forget it when closed`() {
+        client.shouldInterceptRequest(webView, webRequest(nasUrl, isMainFrame = true))
+        httpAuthMemory.forgetOnExit()
+        assertThat(isProcessEnded).isFalse()
+
+        val request = askPassword(authHandler, "nas.maison")!!
+        request.proceed("admin", "secret")
+        request.dismiss()
+
+        assertThat(request.isForPage).isTrue()
+        assertThat(request.isInClear).isFalse()
+        assertThat(request.isRetry).isFalse()
+        verify(exactly = 1) { authHandler.proceed("admin", "secret") }
+        verify(exactly = 0) { authHandler.cancel() }
+        httpAuthMemory.forgetOnExit()
+        assertThat(isProcessEnded).isTrue()
+    }
+
+    @Test
+    fun `Given a protected page over http with a refused password When it asks again Then the screen knows both`() {
+        exceptions.allowed += SiteException.Http("192.168.1.10")
+        client.shouldInterceptRequest(webView, webRequest(httpUrl, isMainFrame = true))
+
+        val request = askPassword(authHandler, "192.168.1.10", isFirstTry = false)!!
+
+        assertThat(request.isInClear).isTrue()
+        assertThat(request.isRetry).isTrue()
+    }
+
+    @Test
+    fun `Given a protected page the user gives up on When it is cancelled Then its load stops before the engine shows an empty page`() {
+        client.shouldInterceptRequest(webView, webRequest(nasUrl, isMainFrame = true))
+
+        askPassword(authHandler, "nas.maison")!!.cancel()
+
+        verifyOrder {
+            webView.stopLoading()
+            authHandler.cancel()
+        }
+    }
+
+    @Test
+    fun `Given a page on screen When one of its own images asks for a password and the user gives up Then the page is not stopped`() {
+        client.shouldInterceptRequest(webView, webRequest(nasUrl, isMainFrame = true))
+        client.onPageStarted(webView, nasUrl, null)
+
+        val request = askPassword(authHandler, "nas.maison")!!
+        request.cancel()
+
+        assertThat(request.isForPage).isFalse()
+        verify(exactly = 1) { authHandler.cancel() }
+        verify(exactly = 0) { webView.stopLoading() }
+    }
+
+    @Test
+    fun `Given a page on screen When a resource of another host asks for a password Then it is cancelled without any question`() {
+        client.shouldInterceptRequest(webView, webRequest(nasUrl, isMainFrame = true))
+        client.onPageStarted(webView, nasUrl, null)
+
+        assertThat(askPassword(authHandler, "tracker.example")).isNull()
+
+        verify(exactly = 1) { authHandler.cancel() }
+    }
+
+    /** [shown] à l'écran, puis un lien vers la page du NAS, protégée. */
+    private fun givenLinkToNasFollowedFrom(shown: String) {
+        // Câblage de la fabrique : tout arrêt de la vue est annoncé au client.
+        every { webView.stopLoading() } answers { client.onLoadingStopped() }
+        client.shouldInterceptRequest(webView, webRequest(shown, isMainFrame = true))
+        client.onPageStarted(webView, shown, null)
+        client.shouldOverrideUrlLoading(webView, webRequest(nasUrl, isMainFrame = true, hasGesture = true))
+        client.shouldInterceptRequest(webView, webRequest(nasUrl, isMainFrame = true))
+    }
+
+    @Test
+    fun `Given a protected page given up on, stopped or refused for its certificate When the page still on screen loads an image of its host Then no question comes back`() {
+        val endings = listOf<() -> Unit>(
+            { askPassword(mockk(relaxed = true), "nas.maison")!!.cancel() },
+            { webView.stopLoading() },
+            { client.onReceivedSslError(webView, sslHandler, sslErrorOn(nasUrl)) },
+        )
+
+        endings.forEach { giveUp ->
+            givenLinkToNasFollowedFrom(url)
+            giveUp()
+            val imageHandler = mockk<HttpAuthHandler>(relaxed = true)
+
+            assertThat(askPassword(imageHandler, "nas.maison")).isNull()
+            verify(exactly = 1) { imageHandler.cancel() }
+        }
+    }
+
+    @Test
+    fun `Given a protected page given up on When the page on screen, of the same host, loads a protected image Then the question is about the image only`() {
+        val shown = "https://nas.maison/accueil"
+        givenLinkToNasFollowedFrom(shown)
+        askPassword(mockk(relaxed = true), "nas.maison")!!.cancel()
+
+        val request = askPassword(authHandler, "nas.maison")!!
+        request.cancel()
+
+        assertThat(request.isForPage).isFalse()
+        verify(exactly = 1) { webView.stopLoading() }
+    }
+
+    @Test
+    fun `Given a protected page given up on When the user opens it again Then it asks for its password again`() {
+        givenLinkToNasFollowedFrom(url)
+        askPassword(mockk(relaxed = true), "nas.maison")!!.cancel()
+
+        client.shouldInterceptRequest(webView, webRequest(nasUrl, isMainFrame = true))
+
+        assertThat(askPassword(authHandler, "nas.maison")!!.isForPage).isTrue()
+    }
+
+    @Test
+    fun `Given a dead renderer When its page still asks for a password Then it is cancelled and the dead view is left alone`() {
+        client.shouldInterceptRequest(webView, webRequest(nasUrl, isMainFrame = true))
+        val before = askPassword(authHandler, "nas.maison")!!
+        client.onRenderProcessGone(webView, mockk())
+        val lateHandler = mockk<HttpAuthHandler>(relaxed = true)
+
+        client.onReceivedHttpAuthRequest(webView, lateHandler, "nas.maison", "zone")
+        before.cancel()
+
+        verify(exactly = 1) { lateHandler.cancel() }
+        verify(exactly = 1) { authHandler.cancel() }
+        verify(exactly = 0) { webView.stopLoading() }
     }
 
     @Test

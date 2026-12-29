@@ -207,13 +207,21 @@ class WebNavigationPolicyTest {
     }
 
     @Test
-    fun `Given a page asking for camera microphone or location When permissions are requested Then none is granted`() {
-        val resources = listOf(
+    fun `Given a page asking for permissions When they are requested Then only a protected video alone can be put to the user`() {
+        val protectedMedia = "android.webkit.resource.PROTECTED_MEDIA_ID"
+        val refused = listOf(
             "android.webkit.resource.VIDEO_CAPTURE",
             "android.webkit.resource.AUDIO_CAPTURE",
-            "android.webkit.resource.PROTECTED_MEDIA_ID",
+            "android.webkit.resource.MIDI_SYSEX",
+            "android.webkit.resource.UNKNOWN",
         )
-        resources.forEach { assertThat(PagePermissionPolicy.shouldGrant(it)).isFalse() }
+
+        assertThat(PagePermissionPolicy.canAskUser(listOf(protectedMedia))).isTrue()
+        assertThat(PagePermissionPolicy.canAskUser(emptyList())).isFalse()
+        refused.forEach { resource ->
+            assertThat(PagePermissionPolicy.canAskUser(listOf(resource))).isFalse()
+            assertThat(PagePermissionPolicy.canAskUser(listOf(protectedMedia, resource))).isFalse()
+        }
     }
 
     @Test

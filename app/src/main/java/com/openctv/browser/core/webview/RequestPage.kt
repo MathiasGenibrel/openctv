@@ -36,9 +36,21 @@ class RequestPage {
         requested = null
     }
 
-    /** La page demandée n'arrivera pas (fichier, lien refusé) : la page affichée reste la bonne. */
+    /** La page demandée n'arrivera pas (fichier, lien ou certificat refusé, chargement arrêté) : la page affichée reste la bonne. */
     fun onNavigationAbandoned() {
         requested = null
+    }
+
+    /**
+     * Page dont l'hôte [host] demande un mot de passe : celle qui est attendue, sinon celle qui est affichée. `null` : un autre
+     * site, dont la page ne dit rien à l'utilisateur.
+     */
+    fun pageAskingPassword(host: String?): PageAskingPassword? {
+        val asking = host?.let { SiteHost.of("https://$it") } ?: return null
+        val next = requested?.url
+        if (next != null && SiteHost.of(next) == asking) return PageAskingPassword(next, asking, isAwaited = true)
+        val shown = shownUrl.takeIf { SiteHost.of(it) == asking } ?: return null
+        return PageAskingPassword(shown, asking, isAwaited = false)
     }
 
     /** Page de la requête dont l'en-tête `Referer` est [referer] ; `null` si aucune page n'est connue. */
@@ -65,3 +77,6 @@ class RequestPage {
         const val AfterHost = "/:?#"
     }
 }
+
+/** [isAwaited] : la page elle-même attend le mot de passe ; sinon c'est une ressource de la page affichée [url]. */
+class PageAskingPassword(val url: String, val host: String, val isAwaited: Boolean)

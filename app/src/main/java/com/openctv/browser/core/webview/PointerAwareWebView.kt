@@ -61,6 +61,14 @@ class PointerAwareWebView(context: Context) : WebView(context) {
         hideSoftKeyboard()
     }
 
+    /** Appelé après chaque arrêt du chargement, d'où qu'il vienne : le moteur n'annonce pas l'abandon de la page demandée. */
+    internal var onLoadingStopped: (() -> Unit)? = null
+
+    override fun stopLoading() {
+        super.stopLoading()
+        onLoadingStopped?.invoke()
+    }
+
     override fun canGoBack(): Boolean = !isRendererGone && super.canGoBack()
 
     /** Android aussi propose le focus à la page (sortie du plein écran vidéo) : jamais à une page morte. */
@@ -68,12 +76,12 @@ class PointerAwareWebView(context: Context) : WebView(context) {
         !isRendererGone && super.requestFocus(direction, previouslyFocusedRect)
 
     /**
-     * Envoie [command] à la vidéo de la page (plein écran ou non). Script ponctuel et
-     * constant ([MediaCommand]), résultat ignoré, sans état ni interface exposée à la page.
+     * Envoie [command] à la vidéo de la page (plein écran ou non). Script ponctuel et constant ([MediaCommand]), sans état ni
+     * interface exposée à la page. [onNoVideo] : le script n'a trouvé aucune vidéo à sa portée, seule chose lue de son résultat.
      */
-    fun runMediaCommand(command: MediaCommand) {
+    fun runMediaCommand(command: MediaCommand, onNoVideo: () -> Unit = {}) {
         if (isRendererGone) return
-        evaluateJavascript(command.script, null)
+        evaluateJavascript(command.script) { result -> if (!MediaCommand.isVideoReached(result)) onNoVideo() }
     }
 
     /**
