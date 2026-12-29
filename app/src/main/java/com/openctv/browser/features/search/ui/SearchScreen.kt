@@ -32,6 +32,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -199,6 +201,7 @@ private fun SearchField(
     val isClearVisible = field.text.isNotEmpty()
     // Focus du champ seul, pas de la croix de la même barre : un seul élément paraît focalisé à la fois.
     var isFieldFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     val borderWidth = if (isFieldFocused) FocusRingWidth else 1.dp
     val borderColor = if (isFieldFocused) OpenCtvColors.Primary else OpenCtvColors.OutlineVariant
 
@@ -223,6 +226,9 @@ private fun SearchField(
             modifier = Modifier
                 .weight(1f)
                 .onFocusChanged { isFieldFocused = it.isFocused }
+                .onPreviewKeyEvent { event ->
+                    fieldExitOf(event, field.selection, field.text.length)?.let(focusManager::moveFocus) ?: false
+                }
                 .focusRequester(fieldFocus),
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
