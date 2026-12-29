@@ -3,10 +3,8 @@ package com.openctv.browser.features.settings.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openctv.browser.core.common.Resource
-import com.openctv.browser.core.security.NoSecurityExceptions
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import com.openctv.browser.core.security.SiteException
-import com.openctv.browser.core.zoom.NoPageZoom
 import com.openctv.browser.core.zoom.PageZoom
 import com.openctv.browser.core.zoom.PageZoomContract
 import com.openctv.browser.core.zoom.SiteZoom
@@ -73,8 +71,8 @@ sealed interface ClearOutcome {
 class SettingsViewModel(
     private val settings: SettingsContract,
     bookmarks: BookmarksContract,
-    private val securityExceptions: SecurityExceptionsContract = NoSecurityExceptions,
-    private val siteZooms: PageZoomContract = NoPageZoom,
+    private val securityExceptions: SecurityExceptionsContract,
+    private val siteZooms: PageZoomContract,
     private val clearBrowsingData: ClearBrowsingData,
 ) : ViewModel() {
 

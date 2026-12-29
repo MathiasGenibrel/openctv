@@ -2,7 +2,7 @@ package com.openctv.browser.features.settings.data
 
 import com.openctv.browser.core.common.DispatcherProvider
 import com.openctv.browser.core.common.Resource
-import com.openctv.browser.core.storage.asResourceState
+import com.openctv.browser.core.storage.asResource
 import com.openctv.browser.core.storage.resourceOf
 import com.openctv.browser.core.webview.WebNavigationPolicy
 import com.openctv.browser.core.zoom.PageZoom
@@ -14,8 +14,14 @@ import com.openctv.browser.features.settings.domain.SettingsContract
 import com.openctv.browser.features.settings.domain.StartPage
 import com.openctv.browser.features.settings.domain.orDefaults
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -26,7 +32,14 @@ class SettingsImpl(
     private val scope: CoroutineScope,
 ) : SettingsContract {
 
-    override val settings: StateFlow<Resource<Settings>> = store.settings.asResourceState(scope, dispatchers.io)
+    private val _pageZoom = MutableStateFlow(PageZoom.Default)
+    override val pageZoom: StateFlow<PageZoom> = _pageZoom.asStateFlow()
+
+    override val settings: StateFlow<Resource<Settings>> = store.settings.asResource()
+        // Avant `settings` : qui attend la lecture des réglages pour ouvrir une page trouve déjà le bon zoom.
+        .onEach { _pageZoom.value = it.orDefaults().pageZoom }
+        .flowOn(dispatchers.io)
+        .stateIn(scope, SharingStarted.Eagerly, Resource.Loading)
 
     override suspend fun launchUrl(): String? {
         val loaded = settings.first { it !is Resource.Loading }

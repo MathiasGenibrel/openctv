@@ -9,7 +9,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import com.openctv.browser.core.security.NoSecurityExceptions
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import com.openctv.browser.core.security.SiteHost
 
@@ -27,9 +26,9 @@ import com.openctv.browser.core.security.SiteHost
  */
 class SecureWebViewClient(
     private val listener: WebPageListener,
-    private val requestInterceptor: RequestInterceptor = RequestInterceptor.PassThrough,
-    securityExceptions: SecurityExceptionsContract = NoSecurityExceptions,
-    cosmetics: CosmeticSelectionSource = CosmeticSelectionSource.None,
+    private val requestInterceptor: RequestInterceptor,
+    securityExceptions: SecurityExceptionsContract,
+    cosmetics: CosmeticSelectionSource,
 ) : WebViewClient() {
 
     private val cosmeticStyle = CosmeticStyleGate(cosmetics)

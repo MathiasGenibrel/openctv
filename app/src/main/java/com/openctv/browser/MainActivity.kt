@@ -4,12 +4,14 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawnAfter
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -22,6 +24,7 @@ import com.openctv.browser.core.remote.FocusRescue
 import com.openctv.browser.core.remote.LocalFocusRescue
 import com.openctv.browser.core.navigation.Destination
 import com.openctv.browser.core.navigation.DestinationHost
+import com.openctv.browser.core.navigation.PageStores
 import com.openctv.browser.core.navigation.ScopedViewModels
 import com.openctv.browser.core.common.Resource
 import com.openctv.browser.core.history.PageVisitsContract
@@ -29,10 +32,10 @@ import com.openctv.browser.core.navmode.NavigationModeContract
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import com.openctv.browser.core.webview.LockedWebViewFactory
 import com.openctv.browser.core.webview.WebDataContract
-import com.openctv.browser.core.zoom.PageZoom
 import com.openctv.browser.core.zoom.PageZoomContract
 import com.openctv.browser.features.adblock.domain.AdBlockContract
 import com.openctv.browser.features.bookmarks.domain.BookmarksContract
+import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.browser.ui.BrowserMenu
 import com.openctv.browser.features.browser.ui.BrowserMenuViewModel
 import com.openctv.browser.features.browser.ui.BrowserScreen
@@ -51,16 +54,10 @@ import com.openctv.browser.features.search.ui.SearchScreen
 import com.openctv.browser.features.search.ui.SearchViewModel
 import com.openctv.browser.features.settings.domain.ClearBrowsingData
 import com.openctv.browser.features.settings.domain.SettingsContract
-import com.openctv.browser.features.settings.domain.orDefaults
 import com.openctv.browser.features.settings.ui.FilterListsStatus
 import com.openctv.browser.features.settings.ui.SettingsScreen
 import com.openctv.browser.features.settings.ui.SettingsViewModel
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
@@ -80,6 +77,7 @@ class MainActivity : ComponentActivity() {
     private val history: HistoryContract by inject()
     private val pageVisits: PageVisitsContract by inject()
     private val webData: WebDataContract by inject()
+    private val pageStores: PageStores by inject()
 
     /** Effacement des données de navigation : une seule règle pour les Réglages et les deux écrans Historique. */
     private val clearBrowsingData by lazy { ClearBrowsingData(history, recentSearches, settings, webData) }
@@ -98,12 +96,6 @@ class MainActivity : ComponentActivity() {
         return focusRescue.onUnhandledKey(event.keyCode, isKeyDown) { window.superDispatchKeyEvent(event) }
     }
 
-    /** Zoom des Réglages pour les sites sans zoom propre : suit les Réglages, lisible tout de suite. */
-    private val defaultPageZoom: StateFlow<PageZoom> by lazy {
-        settings.settings.map { it.orDefaults().pageZoom }.distinctUntilChanged()
-            .stateIn(lifecycleScope, SharingStarted.Eagerly, settings.current.pageZoom)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         // Fenêtre de démarrage OpenCTV (thème Theme.OpenCTV.Starting) ; avant super.onCreate, elle bascule sur le thème normal.
         installSplashScreen()
@@ -116,23 +108,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             CompositionLocalProvider(LocalFocusRescue provides focusRescue) { OpenCtvTheme {
                 // Destination hissée ici : l'accueil ouvre un site, le navigateur revient à l'accueil.
-                // `null` le temps de lire la page de démarrage ; restaurée telle quelle après une
-                // recréation de l'activité (la page de démarrage n'est jamais réappliquée).
+                // `null` le temps de lire la page de démarrage ; restaurée telle quelle après une recréation de
+                // l'activité ou la mort du processus (la page de démarrage n'est jamais réappliquée).
                 var destination: Destination? by rememberSaveable(stateSaver = Destination.NullableSaver) {
                     mutableStateOf(null)
                 }
                 LaunchedEffect(Unit) {
-                    if (destination == null) {
-                        val launchUrl = settings.launchUrl()
-                        // Exceptions mémorisées lues avant la page de démarrage (une page HTTP autorisée s'ouvre sans
-                        // avertissement) ; lecture lancée dès l'Application, en parallèle de celle des préférences.
-                        securityExceptions.persisted.first { it !is Resource.Loading }
-                        // Idem pour les zooms par site : la page s'ouvre directement à son niveau, sans se remettre en page.
-                        pageZoom.sites.first { it !is Resource.Loading }
-                        // Idem pour le mode de navigation par site : la page s'ouvre directement au curseur ou aux éléments.
-                        navigationModes.elementHosts.first { it !is Resource.Loading }
-                        destination = launchUrl?.let(Destination::Browser) ?: Destination.Home
-                    }
+                    if (destination == null) destination = settings.launchUrl()?.let(Destination::Browser) ?: Destination.Home
+                }
+                // Déjà vrai après une recréation de l'activité : pas d'écran de démarrage le temps d'une image.
+                val arePageStoresRead by produceState(initialValue = pageStores.areRead) {
+                    pageStores.awaitRead()
+                    value = true
                 }
                 val filterListsState by adBlock.filterLists.collectAsStateWithLifecycle()
                 val filterListsStatus = FilterListsStatus(
@@ -144,21 +131,29 @@ class MainActivity : ComponentActivity() {
                 // avec la destination) pour rendre le focus à l'élément quitté quand on y revient.
                 val home = viewModel { HomeViewModel(bookmarks, settings) }
                 // Écran OpenCTV tout de suite : la page de démarrage est lue (et la WebView prête) pendant ce temps.
-                val resolved = destination ?: run {
+                val resolved = destination?.takeIf { it.isReady(arePageStoresRead) } ?: run {
                     StartupScreen()
                     return@OpenCtvTheme
                 }
                 // Autres ViewModels : créés dans la portée de la destination (cf. DestinationHost).
                 DestinationHost(resolved) { current ->
                     when (current) {
-                        Destination.Home -> HomeScreen(
-                            viewModel = home,
-                            onNavigate = { destination = it },
-                            onExit = ::finish,
-                            searchInput = { request ->
-                                SearchInput(request, onOpen = home::onAddressChosen, onClose = home::onSearchClosed)
-                            },
-                        )
+                        Destination.Home -> {
+                            // Accueil utilisable : fin du démarrage pour les outils de mesure d'Android (« Fully drawn »).
+                            ReportDrawnAfter { home.favorites.first { it !is Resource.Loading } }
+                            HomeScreen(
+                                viewModel = home,
+                                onNavigate = { destination = it },
+                                onExit = {
+                                    // Ici aussi, pas seulement dans onDestroy : relancée aussitôt, l'app démarre avant lui.
+                                    securityExceptions.clearSession()
+                                    finish()
+                                },
+                                searchInput = { request ->
+                                    SearchInput(request, onOpen = home::onAddressChosen, onClose = home::onSearchClosed)
+                                },
+                            )
+                        }
                         Destination.Settings -> SettingsScreen(
                             viewModel = viewModel {
                                 SettingsViewModel(
@@ -180,19 +175,31 @@ class MainActivity : ComponentActivity() {
                             onClose = { destination = Destination.Home },
                         )
                         is Destination.Browser -> {
+                            // Les ViewModels survivent à une recréation de l'activité : leurs lambdas ne capturent que ces
+                            // contrats, jamais une propriété de l'activité, qui la garderait en mémoire avec toutes ses vues.
+                            val settings = settings
+                            val clearBrowsingData = clearBrowsingData
+                            // Page à rouvrir si Android tue l'app : celle qu'on regarde, pas celle d'arrivée. Tenue à part de
+                            // `destination`, clé de cette portée : la changer recréerait le ViewModel à chaque navigation.
+                            var urlToReopen by rememberSaveable { mutableStateOf(current.url) }
                             val browser = viewModel {
                                 BrowserViewModel(
-                                    current.url,
+                                    urlToReopen,
                                     bookmarks,
                                     onPageVisited = settings::recordLastPage,
                                     hudHideDelay = { settings.current.hudHideDelay.delay },
                                     securityExceptions = securityExceptions,
                                     siteZooms = pageZoom,
-                                    defaultZoom = defaultPageZoom,
+                                    defaultZoom = settings.pageZoom,
                                     pageVisits = pageVisits,
                                     navigationModes = navigationModes,
                                 )
                             }
+                            LaunchedEffect(browser) {
+                                browser.pageUrl.collect { urlToReopen = Destination.urlToReopen(savedUrl = urlToReopen, shownUrl = it) }
+                            }
+                            // Démarrage sur une page : terminé à son premier rendu (ou à l'erreur, l'avertissement affichés).
+                            ReportDrawnAfter { browser.pageState.first { it !is PageState.Loading || it.isPageShown } }
                             // Curseur virtuel : la racine relie les features (le navigateur n'importe pas le curseur).
                             val cursor = rememberCursorSession(speedFactor = { settings.current.cursorSpeed.factor })
                             BrowserScreen(
@@ -262,6 +269,12 @@ class MainActivity : ComponentActivity() {
                 }
             } }
         }
+    }
+
+    override fun onDestroy() {
+        // L'app est fermée (récents compris), pas seulement recréée : fin des exceptions de sécurité « jusqu'à la fermeture ».
+        if (isFinishing) securityExceptions.clearSession()
+        super.onDestroy()
     }
 
     /** Saisie d'adresse / recherche en surcouche de l'écran qui l'ouvre, avec un ViewModel neuf à chaque ouverture. */

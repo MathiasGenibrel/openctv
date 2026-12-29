@@ -16,10 +16,6 @@ class CosmeticSelection(val generic: List<String>, val specific: List<String>) {
 fun interface CosmeticSelectionSource {
     /** Sélection pour [pageUrl] (page principale http/https) ; [CosmeticSelection.EMPTY] si rien à masquer. Pas d'I/O. */
     fun selectionFor(pageUrl: String): CosmeticSelection
-
-    companion object {
-        val None = CosmeticSelectionSource { CosmeticSelection.EMPTY }
-    }
 }
 
 /**

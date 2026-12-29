@@ -74,6 +74,9 @@ fermer une popup ou faire défiler une page, **le produit a échoué**, quel que
 ### 3. Vie privée — non négociable
 - **Aucun SDK d'analytics, de crash reporting tiers, de publicité.** Aucune donnée ne sort de la TV
   hormis les requêtes de navigation de l'utilisateur et le téléchargement des listes de filtres.
+- **Moteur WebView** (code de Google, pas le nôtre) : ses statistiques d'usage sont refusées par le manifeste
+  (`android.webkit.WebView.MetricsOptOut`). Ses rapports de plantage, qu'une app ne peut pas couper, ne partent que si
+  « Utilisation et diagnostics » est activé dans les réglages Google de la TV : c'est là qu'on les désactive.
 - Pas de compte, pas de cloud. Les favoris restent sur l'appareil.
 - Toute nouvelle dépendance réseau ou tierce doit être justifiée sous cet angle.
 
@@ -90,8 +93,9 @@ Une WebView mal configurée est une faille. Par défaut :
 - Erreurs SSL (`onReceivedSslError`) : **`cancel()` par défaut**. `proceed()` est autorisé **uniquement** pour
   la page principale (jamais une sous-ressource), si l'utilisateur a explicitement accordé, sur un écran
   d'avertissement, une exception pour **cet hôte exact et l'empreinte SHA-256 de ce certificat** : un autre
-  certificat pour le même hôte redéclenche l'avertissement. Exception de session (en mémoire) ou mémorisée sur
-  la TV (jamais envoyée ailleurs), retirable dans Réglages › Exceptions de sécurité.
+  certificat pour le même hôte redéclenche l'avertissement. Exception de session (en mémoire, oubliée à la fermeture de
+  l'app même si Android garde son processus) ou mémorisée sur la TV (jamais envoyée ailleurs), retirable dans
+  Réglages › Exceptions de sécurité.
 - Pages **HTTP** (non chiffrées) : jamais affichées sans avertissement. Une page principale en `http://` (saisie,
   lien, redirection, page de démarrage, favori) affiche un écran d'avertissement ; elle ne s'affiche qu'après
   « Afficher la page » (session) ou une exception HTTP mémorisée pour l'hôte exact. Le trafic en clair est

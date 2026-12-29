@@ -44,6 +44,10 @@ class SecurityExceptionsImpl(
         return write { it - SiteExceptionCodec.encode(exception) }
     }
 
+    override fun clearSession() {
+        session.value = emptySet()
+    }
+
     private suspend fun write(transform: (Set<String>) -> Set<String>): Resource<Unit> =
         withContext(dispatchers.io) { resourceOf { store.update(transform) } }
 }

@@ -3,14 +3,11 @@ package com.openctv.browser.features.browser.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openctv.browser.core.common.Resource
-import com.openctv.browser.core.history.NoPageVisits
 import com.openctv.browser.core.history.PageVisitsContract
 import com.openctv.browser.core.navmode.NavigationMode
 import com.openctv.browser.core.navmode.NavigationModeContract
-import com.openctv.browser.core.navmode.NoNavigationModes
 import com.openctv.browser.core.navmode.navigationModeOf
 import com.openctv.browser.core.remote.RemoteAction
-import com.openctv.browser.core.security.NoSecurityExceptions
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import com.openctv.browser.core.security.SiteHost
 import com.openctv.browser.core.webview.LoadErrorCause
@@ -20,7 +17,6 @@ import com.openctv.browser.core.webview.ScrollDirection
 import com.openctv.browser.core.webview.WebLoadError
 import com.openctv.browser.core.webview.WebNavigationPolicy
 import com.openctv.browser.core.webview.WebPageListener
-import com.openctv.browser.core.zoom.NoPageZoom
 import com.openctv.browser.core.zoom.PageZoom
 import com.openctv.browser.core.zoom.PageZoomContract
 import com.openctv.browser.core.zoom.effectiveZoom
@@ -102,23 +98,24 @@ sealed interface BrowserCommand {
     data class Media(val command: MediaCommand) : BrowserCommand
 }
 
+/** Aucun paramètre par défaut : un oubli de câblage dans la racine de composition ne compile pas. */
 class BrowserViewModel(
     initialUrl: String,
     private val bookmarks: BookmarksContract,
     /** Appelé à chaque page chargée avec succès (alimente « Reprendre la dernière page »). */
-    private val onPageVisited: (String) -> Unit = {},
+    private val onPageVisited: (String) -> Unit,
     /** Délai d'inactivité avant masquage de l'interface, lu à chaque activité (`null` = jamais). */
-    hudHideDelay: () -> Duration? = { null },
+    hudHideDelay: () -> Duration?,
     /** Exceptions de sécurité accordées (HTTP, certificat) : décident d'avertir ou d'afficher la page. */
-    private val securityExceptions: SecurityExceptionsContract = NoSecurityExceptions,
+    private val securityExceptions: SecurityExceptionsContract,
     /** Sites avec leur propre zoom ; les autres suivent [defaultZoom]. */
-    private val siteZooms: PageZoomContract = NoPageZoom,
+    private val siteZooms: PageZoomContract,
     /** Zoom des Réglages pour les sites sans zoom propre. */
-    private val defaultZoom: StateFlow<PageZoom> = MutableStateFlow(PageZoom.Default),
+    private val defaultZoom: StateFlow<PageZoom>,
     /** Historique : reçoit chaque page principale réellement affichée (jamais un avertissement ni une erreur). */
-    private val pageVisits: PageVisitsContract = NoPageVisits,
+    private val pageVisits: PageVisitsContract,
     /** Sites passés en navigation par éléments ; les autres sont au curseur. */
-    private val navigationModes: NavigationModeContract = NoNavigationModes,
+    private val navigationModes: NavigationModeContract,
 ) : ViewModel(), WebPageListener {
     private val _pageUrl = MutableStateFlow(initialUrl)
 

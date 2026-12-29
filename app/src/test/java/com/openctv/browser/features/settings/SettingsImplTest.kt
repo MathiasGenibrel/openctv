@@ -58,6 +58,19 @@ class SettingsImplTest {
     }
 
     @Test
+    fun `Given a default zoom chosen in the Settings When a page opens as soon as they are read Then it already has that zoom`() = runTest {
+        val repository = impl(FakeSettingsStore(Settings(pageZoom = PageZoom.Half)))
+        assertThat(repository.pageZoom.value).isEqualTo(PageZoom.Default)
+
+        repository.settings.first { it !is Resource.Loading }
+        assertThat(repository.pageZoom.value).isEqualTo(PageZoom.Half)
+
+        repository.setPageZoom(PageZoom.ThreeQuarters)
+        runCurrent()
+        assertThat(repository.pageZoom.value).isEqualTo(PageZoom.ThreeQuarters)
+    }
+
+    @Test
     fun `Given a precise site as start page When the app starts Then launch returns that site`() = runTest {
         val repository = impl(FakeSettingsStore(Settings(startPage = StartPage.Site("https://arte.tv"))))
 

@@ -68,6 +68,14 @@ single<BookmarksContract> { BookmarksImpl(get()) }
 - **Veille** : `MainActivity` pose `FLAG_KEEP_SCREEN_ON` sur sa fenêtre, seul endroit qui le décide (accueil, menus, pages,
   vidéo) : l'économiseur d'écran de la TV ne démarre jamais tant qu'OpenCTV est affiché. Pas de `WakeLock` ni de
   `keepScreenOn` par écran.
+- **Changement de configuration** (télécommande ou clavier Bluetooth qui se reconnecte, langue, densité) : déclaré dans
+  `configChanges`, il ne recrée pas `MainActivity` et la page survit. Rien ne doit donc compter sur une recréation : une
+  valeur gardée par `remember` qui dépend de la langue ou de la densité a `LocalConfiguration` ou `LocalDensity` pour clé.
+  Exception voulue : la taille du texte de la TV (`fontScale`), que le moteur ne lit qu'à la création de la WebView ; elle
+  recrée l'activité, et la page est rechargée à la bonne taille.
+- **Mort du processus** (TV à court de RAM, app en arrière-plan) : la page affichée est rouverte (`Destination.urlToReopen`,
+  adresse tenue à part de `destination`, qui est la clé de la portée de ViewModels). L'historique de Retour et les exceptions
+  de session sont perdus : une page HTTP non mémorisée réaffiche son avertissement.
 
 ## WebView
 - La `WebView` n'est créée **que** par la fabrique de `core/webview/`, qui applique les réglages de
@@ -96,8 +104,9 @@ single<BookmarksContract> { BookmarksImpl(get()) }
 - **Client HTTP de l'app** (`core/network`) : HTTPS seulement (`ConnectionSpec.MODERN_TLS`, pas de `CLEARTEXT`), car
   `usesCleartextTraffic="true"` (nécessaire à la WebView) l'autoriserait aussi.
 - **Exceptions de sécurité** : `core/security` (`SecurityExceptionsContract`), hôte normalisé par `SiteHost` (hôte
-  exact, `www.` conservé, strict : l'ambiguïté donne `null`, donc aucune exception possible). Session en mémoire,
-  mémorisées dans DataStore sur la TV. Ne jamais accorder une exception sans geste explicite de l'utilisateur.
+  exact, `www.` conservé, strict : l'ambiguïté donne `null`, donc aucune exception possible). Session en mémoire
+  (`clearSession()` quand l'utilisateur ferme l'app : le processus lui survit), mémorisées dans DataStore sur la TV.
+  Ne jamais accorder une exception sans geste explicite de l'utilisateur.
 - **Navigation par éléments** (mode par site, `core/navmode`, défaut curseur) : **aucun JavaScript**. Le D-pad est traduit
   par `ElementKeys` (Kotlin pur, testé) en `KeyEvent` Tab / Maj+Tab / Entrée envoyés à la WebView
   (`core/webview/ElementKeyInjector`) ; la page dessine son propre contour (`:focus-visible`) et défile jusqu'à

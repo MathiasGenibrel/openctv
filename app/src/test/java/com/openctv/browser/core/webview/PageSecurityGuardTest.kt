@@ -139,5 +139,6 @@ class PageSecurityGuardTest {
             Resource.Success(Unit).also { allowed += exception }
         override suspend fun remove(exception: SiteException): Resource<Unit> =
             Resource.Success(Unit).also { allowed -= exception }
+        override fun clearSession() = allowed.clear()
     }
 }

@@ -3,7 +3,6 @@ package com.openctv.browser.features.settings
 import com.google.common.truth.Truth.assertThat
 import com.openctv.browser.core.common.Resource
 import com.openctv.browser.core.common.TestDispatcherProvider
-import com.openctv.browser.core.security.NoSecurityExceptions
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import com.openctv.browser.core.security.SiteException
 import com.openctv.browser.core.zoom.PageZoom
@@ -56,7 +55,7 @@ class SettingsViewModelTest {
 
     private fun TestScope.viewModel(
         store: FakeSettingsStore = FakeSettingsStore(),
-        securityExceptions: SecurityExceptionsContract = NoSecurityExceptions,
+        securityExceptions: SecurityExceptionsContract = FakeSecurityExceptions(),
         siteZooms: PageZoomContract = FakePageZoom(),
     ): SettingsViewModel {
         val settings = SettingsImpl(
