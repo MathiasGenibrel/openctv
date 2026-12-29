@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * Génère le Baseline Profile d'OpenCTV à la télécommande (D-pad + OK + Menu + Retour), sur la TV branchée. L'app profilée a son
- * propre identifiant (`app/build.gradle.kts`) : celle de l'utilisateur n'est pas touchée. Procédure : `.claude/docs/release.md`.
+ * propre identifiant (`app/build.gradle.kts`) : celle de l'utilisateur n'est pas touchée. Procédure : documentation du projet, « Baseline Profile ».
  *
  * - [startup] : démarrage à froid jusqu'à l'accueil, seul à entrer dans le profil de démarrage (ordre des classes du DEX) ;
  * - [journey] : écrans, page, curseur, menu, navigation par éléments, grille de favoris, puis redémarrage avec les listes de
