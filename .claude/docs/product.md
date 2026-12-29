@@ -125,6 +125,8 @@ Une WebView mal configurée est une faille. Par défaut :
   ne peut plus poser la question tant que l'utilisateur ne l'actualise pas ou n'en ouvre pas une autre lui-même.
 - **Page protégée par un mot de passe HTTP** (box, NAS, intranet) : un panneau nomme l'hôte et demande nom d'utilisateur et mot
   de passe ; il prévient si la page est en HTTP. Seul l'hôte de la page peut demander, jamais une ressource d'un autre site.
+  Refusé pour une image ou un script, il n'est plus demandé tant que l'utilisateur n'actualise pas ou n'ouvre pas une page lui-même.
+- **Formulaire déjà envoyé** : OpenCTV ne le renvoie jamais, même quand l'utilisateur actualise la page ; un message le dit.
 - Seuls les schémas `http`/`https` sont chargés ; les autres (`intent:`, `market:`…) sont filtrés. Seule exception : un
   **cadre** de la page peut afficher un contenu `blob:` ou `data:` fabriqué par la page (lecteur, aperçu), jamais la page
   principale.

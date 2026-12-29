@@ -33,11 +33,13 @@ import com.openctv.browser.features.browser.domain.BrowserNotice
 import com.openctv.browser.features.browser.domain.ElementKeyAction
 import com.openctv.browser.features.browser.domain.ElementKeys
 import com.openctv.browser.features.browser.domain.KeyPhase
+import com.openctv.browser.features.browser.domain.NavigationOrigin
 import com.openctv.browser.features.browser.domain.PadKey
 import com.openctv.browser.features.browser.domain.HudAutoHide
 import com.openctv.browser.features.browser.domain.LastPageRecorder
 import com.openctv.browser.features.browser.domain.PageQuestion
 import com.openctv.browser.features.browser.domain.PageQuestions
+import com.openctv.browser.features.browser.domain.PageRefresh
 import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.browser.domain.PageTextFocus
 import com.openctv.browser.features.browser.domain.PendingNavigation
@@ -46,6 +48,7 @@ import com.openctv.browser.features.browser.domain.isVeiled
 import com.openctv.browser.features.browser.domain.revealedByCommit
 import com.openctv.browser.features.browser.domain.withProgress
 import com.openctv.browser.features.browser.domain.PageUnderError
+import com.openctv.browser.features.browser.domain.Relaunch
 import com.openctv.browser.features.browser.domain.RemoteKey
 import com.openctv.browser.features.browser.domain.RevealKeyGuard
 import com.openctv.browser.features.browser.domain.ToolbarState
@@ -175,14 +178,17 @@ class BrowserViewModel(
     /** Dernière adresse entrée dans l'historique de la WebView ([onUrlChanged]) : la page qu'elle affiche vraiment. */
     private var committedUrl: String? = null
 
-    /** [committedUrl] est entrée dans l'historique en échec : la WebView n'y affiche que la page d'erreur du moteur. */
-    private var isCommittedPageFailed = false
+    /**
+     * [committedUrl] n'a rien à montrer : entrée dans l'historique en échec (page d'erreur du moteur), ou simple étape vers une
+     * page protégée que l'utilisateur n'a pas ouverte ([leaveProtectedPage]).
+     */
+    private var isCommittedPageEmpty = false
 
-    /** Page où mène Retour depuis la page en échec ([isCommittedPageFailed]), pour la nommer ; `null` = inconnue. */
+    /** Page où mène Retour depuis la page en échec ([isCommittedPageEmpty]), pour la nommer ; `null` = inconnue. */
     private var urlBehindFailure: String? = null
 
     /** Page que la WebView affiche vraiment et qu'on peut rendre à l'utilisateur sans la recharger ; `null` = aucune. */
-    private val intactPageUrl: String? get() = committedUrl.takeUnless { isCommittedPageFailed }
+    private val intactPageUrl: String? get() = committedUrl.takeUnless { isCommittedPageEmpty }
 
     /** Navigation demandée, pas encore validée par le moteur ; `null` = aucune. Affichée si [_pageState] est `Loading`. */
     private var pendingNavigation: PendingNavigation? = null
@@ -349,7 +355,7 @@ class BrowserViewModel(
         pageQuestions.closeAll()
         if (!isPageDisplayed) lostPageUrl = intactPageUrl ?: lostPageUrl
         committedUrl = null
-        isCommittedPageFailed = false
+        isCommittedPageEmpty = false
         urlBehindFailure = null
         pendingNavigation = null
         _canGoBack.value = false
@@ -574,9 +580,20 @@ class BrowserViewModel(
     fun refusePageQuestion() {
         when (val refused = pageQuestions.refuse()) {
             is PageQuestion.ProtectedMedia -> showNotice(BrowserNotice.ProtectedMediaRefused(refused.site.host))
-            is PageQuestion.SignIn -> if (refused.isForPage) abandonNavigation(LoadErrorCause.PasswordRequired)
+            is PageQuestion.SignIn -> if (refused.isForPage) leaveProtectedPage()
             null -> Unit
         }
+    }
+
+    /**
+     * Sans son mot de passe, la page demandée laisse la place à celle d'avant. Sauf si celle-ci y menait d'elle-même, sans clic :
+     * la page d'accueil d'une box, qui ne fait que rediriger, est blanche. L'écran d'erreur la remplace, et Retour la saute.
+     */
+    private fun leaveProtectedPage() {
+        val urlOpenedByPage = pendingNavigation?.takeIf { it.origin == NavigationOrigin.Page }?.url
+        if (urlOpenedByPage == null) return abandonNavigation(LoadErrorCause.PasswordRequired)
+        isCommittedPageEmpty = true
+        onLoadError(WebLoadError(urlOpenedByPage, LoadErrorCause.PasswordRequired))
     }
 
     /** Une question ne se voit pas sous une vidéo plein écran, que la vidéo ou la question arrive en premier. */
@@ -780,19 +797,38 @@ class BrowserViewModel(
 
     /**
      * Le menu a coupé ou remis le bloqueur pour le site ([isEnabled]), et le moteur l'applique déjà. La page garde ce qui y a
-     * été bloqué ou masqué : elle est rechargée, le menu se ferme et un message le dit. En cas d'échec, rien d'autre qu'un message.
+     * été bloqué ou masqué : elle est rechargée, le menu se ferme et un message dit ce qui est fait, à mesure que ça l'est
+     * ([onAdBlockRefresh]). En cas d'échec, rien d'autre qu'un message.
      */
     fun onAdBlockToggled(isEnabled: Boolean, result: Resource<Unit>) {
         if (result is Resource.Error) return showNotice(BrowserNotice.AdBlockFailed)
         closeMenu()
-        showNotice(BrowserNotice.AdBlockChanged(isEnabled, siteLabelOf(_pageUrl.value)))
         // Adresse en attente sous son voile : elle arrivera avec le nouveau réglage, et recharger rendrait la page d'avant.
         val isPageStillAwaited = _pageState.value.isVeiled && pendingNavigation != null
+        val isPageToRefresh = isPageDisplayed && !isPageStillAwaited
+        val refresh = if (isPageToRefresh) PageRefresh.Requested else PageRefresh.None
+        showNotice(BrowserNotice.AdBlockChanged(isEnabled, siteLabelOf(_pageUrl.value), refresh))
         when {
-            isPageStillAwaited -> Unit
-            isPageDisplayed -> _commands.trySend(BrowserCommand.Reload)
-            else -> retry()
+            isPageToRefresh -> _commands.trySend(BrowserCommand.Reload)
+            !isPageDisplayed -> retry()
         }
+    }
+
+    /**
+     * L'actualisation demandée par le bloqueur a abouti, ou est refusée : son message le dit. `false` s'il n'en attend aucune
+     * (Actualiser), ou s'est déjà effacé.
+     */
+    private fun onAdBlockRefresh(result: PageRefresh): Boolean {
+        val change = _notice.value as? BrowserNotice.AdBlockChanged
+        if (change?.refresh != PageRefresh.Requested) return false
+        showNotice(change.copy(refresh = result))
+        return true
+    }
+
+    /** Actualiser et le bloqueur demandent le même rechargement ; seul le moteur sait que la page vient d'un formulaire. */
+    override fun onFormResubmissionRefused() {
+        val isSaidByAdBlock = onAdBlockRefresh(PageRefresh.RefusedForForm)
+        if (!isSaidByAdBlock) showNotice(BrowserNotice.FormNotResent)
     }
 
     /**
@@ -919,12 +955,12 @@ class BrowserViewModel(
      * page encore visible. Son adresse et son cadenas ne changent qu'à la validation ([onPageStarted]). Un nouveau lien
      * remplace l'attente en cours : suivi pendant un Retour lent, il s'annule comme tout lien ([PendingNavigation.isGoingBack]).
      */
-    override fun onNavigationRequested(url: String, isRedirect: Boolean) {
+    override fun onNavigationRequested(url: String, isRedirect: Boolean, hasGesture: Boolean) {
         val state = _pageState.value
         // Page qui navigue d'elle-même sous une erreur ou un avertissement : l'écran ne parle pas d'elle.
         if (state is PageState.Error) return
         val pending = pendingNavigation ?: PendingNavigation(isShownPageLoading = isShownPageLoading)
-        pendingNavigation = pending.copy(url = url, isGoingBack = pending.isGoingBack && isRedirect)
+        pendingNavigation = pending.leadingTo(url, isRedirect, hasGesture)
         showLoadingOverPage()
     }
 
@@ -940,6 +976,7 @@ class BrowserViewModel(
         pageTitle = ""
         recordedUrl = null
         isPageForgotten = false
+        if (isSameAddress(url, _pageUrl.value)) onAdBlockRefresh(PageRefresh.Done)
         _pageUrl.value = url
         val host = SiteHost.of(url)
         _unverifiedCertificateHosts.update { hosts -> hosts.filter { it == host }.toSet() }
@@ -962,9 +999,9 @@ class BrowserViewModel(
         val isNewAddress = url != recordedUrl
         val previousUrl = committedUrl
         committedUrl = url
-        isCommittedPageFailed = state is PageState.Error && isSameAddress(url, failedUrl)
+        isCommittedPageEmpty = state is PageState.Error && isSameAddress(url, failedUrl)
         urlBehindFailure = when {
-            !isCommittedPageFailed -> null
+            !isCommittedPageEmpty -> null
             // Réessayée, encore en échec : elle garde sa place dans l'historique.
             isSameAddress(url, previousUrl) -> urlBehindFailure
             // Atteinte par Retour : la page quittée est devant elle, pas derrière.
@@ -1002,7 +1039,9 @@ class BrowserViewModel(
      * si elle s'arrête sans page.
      */
     override fun onProgressChanged(progress: Int) {
+        if (pendingNavigation?.isStaleEnd(progress) == true) return
         val isOver = progress >= 100
+        if (!isOver) pendingNavigation = pendingNavigation?.onLoadingAnnounced()
         when (val state = _pageState.value) {
             is PageState.Loaded -> if (isOver) pendingNavigation = null else announceLoading(progress)
             is PageState.Loading -> when {
@@ -1094,7 +1133,7 @@ class BrowserViewModel(
         recordedUrl = null
         pendingNavigation = null
         failedUrl = error.url ?: _pageUrl.value
-        if (isSameAddress(failedUrl, committedUrl)) isCommittedPageFailed = true
+        if (isSameAddress(failedUrl, committedUrl)) isCommittedPageEmpty = true
         // L'écran parle de la page en échec : la barre, Actualiser et le menu aussi. Retour rend l'adresse de la page dessous.
         _pageUrl.value = failedUrl
         setWarningOptionsOpen(false)
@@ -1117,9 +1156,28 @@ class BrowserViewModel(
         if (isPageDisplayed) showNotice(BrowserNotice.ContentRefused(content))
     }
 
-    /** La page n'a pas bougé, et une autre navigation en attente suit son cours. Rien à dire sous un écran d'erreur. */
+    /**
+     * La page n'a pas bougé, mais une navigation en attente est perdue : le moteur l'a remplacée par le pop-up avant de demander.
+     * Un lien est relancé, une seule fois ; le reste (adresse saisie, formulaire, Retour) laisse la place à la page d'avant. Rien
+     * à dire sous un écran d'erreur.
+     */
     override fun onAdPopupRefused(url: String) {
+        if (!isPageDisplayed) return
+        val isLinkRelaunched = relaunchLink()
+        if (!isLinkRelaunched && pendingNavigation != null) abandonNavigation()
         if (isPageDisplayed) showNotice(BrowserNotice.AdPopupRefused(siteLabelOf(url)))
+    }
+
+    /** Redemande au moteur le lien qu'il a perdu, sans voile ni remise à zéro : pour l'utilisateur, son clic suit son cours. */
+    private fun relaunchLink(): Boolean {
+        val pending = pendingNavigation
+        val url = pending?.urlToRelaunch ?: return false
+        val isAllowed = freshStateFor(url) is PageState.Loading
+        if (!isAllowed) return false
+        pageQuestions.onNavigationAbandoned()
+        pendingNavigation = pending.copy(relaunch = Relaunch.Requested)
+        _commands.trySend(BrowserCommand.Load(url))
+        return true
     }
 
     override fun onUnverifiedCertificateAccepted(url: String) {
@@ -1140,7 +1198,10 @@ class BrowserViewModel(
         showNotice(BrowserNotice.InsecureHttpShown)
     }
 
-    /** Seul chemin vers `loadUrl` : `loadUrl` contourne `shouldOverrideUrlLoading`, la politique est appliquée ici. */
+    /**
+     * Chemin de toute adresse ouverte par l'app : `loadUrl` contourne `shouldOverrideUrlLoading`, la politique est donc appliquée
+     * ici ([freshStateFor]), comme dans [relaunchLink].
+     */
     private fun load(url: String) {
         // Déjà demandée (favori appelé deux fois) : la redemander annulerait la première, dont la fin tromperait l'écran.
         if (pendingNavigation?.url == url && _pageState.value.isVeiled) return

@@ -5,8 +5,8 @@ import androidx.room.PrimaryKey
 import java.time.Instant
 
 /**
- * `url` est l'adresse exacte de la page, celle que le favori ouvre (sans `/` final ni fragment pour les plus anciens). Les
- * doublons sont écartés avant l'ajout, par `BookmarkUrl.key`.
+ * `url` est l'adresse exacte de la page, sans identifiants, celle que le favori ouvre (sans `/` final ni fragment pour les plus
+ * anciens). Les doublons sont écartés avant l'ajout, par `BookmarkUrl.key`.
  */
 @Entity(tableName = "bookmarks")
 data class BookmarkEntity(

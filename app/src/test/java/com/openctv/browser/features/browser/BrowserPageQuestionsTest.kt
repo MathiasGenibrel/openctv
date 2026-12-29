@@ -1,5 +1,6 @@
 package com.openctv.browser.features.browser
 
+import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.Event
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
@@ -30,6 +31,7 @@ class BrowserPageQuestionsTest {
     private val player = "https://lecteur.example/"
     private val playerSite = SiteException.ProtectedMedia("lecteur.example")
     private val nas = "https://nas.maison/"
+    private val nasUi = "https://nas.maison/ui/"
     private val exceptions = FakeSecurityExceptions()
 
     /** Réponses reçues par le moteur, dans l'ordre. */
@@ -189,6 +191,7 @@ class BrowserPageQuestionsTest {
             "dead" to { it.onRendererGone() },
             "recreated" to { it.onWebViewReady() },
             "other address" to { it.onAddressChosen("https://autre.example/") },
+            "closed" to { ViewModelStore().apply { put("browser", it) }.clear() },
         )
 
         endings.forEach { (name, end) ->
@@ -307,6 +310,46 @@ class BrowserPageQuestionsTest {
     }
 
     @Test
+    fun `Given a NAS home page that only leads to a protected one When the user cancels Then a clear error replaces the empty page each time`() = runTest {
+        val viewModel = shown(nas)
+        viewModel.onNavigationRequested(nasUi, hasGesture = false)
+        viewModel.onNavigationRequested("${nasUi}index", isRedirect = true)
+        viewModel.askPassword("first")
+
+        viewModel.onBack(canGoBack = false)
+
+        val protectedPage = PageState.Error("nas.maison", LoadErrorCause.PasswordRequired)
+        assertThat(viewModel.pageState.value).isEqualTo(protectedPage)
+        assertThat(viewModel.pageUrl.value).isEqualTo("${nasUi}index")
+        viewModel.commandsSoFar()
+
+        viewModel.retry()
+        assertThat(viewModel.commandsSoFar()).containsExactly(BrowserCommand.Load("${nasUi}index"))
+        viewModel.askPassword("again")
+        assertThat(viewModel.question).isEqualTo(signIn)
+        viewModel.refusePageQuestion()
+        assertThat(viewModel.pageState.value).isEqualTo(protectedPage)
+        assertThat(answers).containsExactly("first:stopped", "again:stopped").inOrder()
+    }
+
+    @Test
+    fun `Given the error of a protected page opened by an empty one When the user presses Back Then the empty page is skipped`() = runTest {
+        val expected = mapOf(true to BrowserCommand.GoBack, false to BrowserCommand.Close)
+
+        expected.forEach { (canGoBack, command) ->
+            val viewModel = shown(nas)
+            viewModel.onNavigationRequested(nasUi, hasGesture = false)
+            viewModel.askPassword()
+            viewModel.refusePageQuestion()
+            viewModel.commandsSoFar()
+
+            viewModel.onBack(canGoBack)
+
+            assertThat(viewModel.commandsSoFar()).containsExactly(command)
+        }
+    }
+
+    @Test
     fun `Given a protected page opened first When the user cancels Then a clear error replaces the empty page and Retry asks again`() {
         val viewModel = openedAt(nas)
         viewModel.askPassword("first")
@@ -337,20 +380,46 @@ class BrowserPageQuestionsTest {
     }
 
     @Test
-    fun `Given a page whose images are protected When the user cancels Then the page stays and does not ask again until it changes`() {
+    fun `Given a page whose images are protected When the user cancels Then it stays and never asks again by itself, even if it reloads`() {
         val viewModel = shown(nas)
         viewModel.askPassword("one", isForPage = false)
 
         viewModel.refusePageQuestion()
         viewModel.askPassword("two", isForPage = false)
+        viewModel.display(nas)
+        viewModel.askPassword("reloaded", isForPage = false)
+        viewModel.display("https://nas.maison/photos")
+        viewModel.askPassword("next page", isForPage = false)
 
-        assertThat(answers).containsExactly("one:cancelled", "two:cancelled").inOrder()
+        assertThat(answers).containsExactly("one:cancelled", "two:cancelled", "reloaded:cancelled", "next page:cancelled").inOrder()
         assertThat(viewModel.question).isNull()
         assertThat(viewModel.pageState.value).isEqualTo(PageState.Loaded("nas.maison"))
+    }
 
-        viewModel.display("https://nas.maison/photos")
-        viewModel.askPassword("three", isForPage = false)
-        assertThat(viewModel.question).isNotNull()
+    @Test
+    fun `Given a password refused for the images of a page When the user refreshes it, opens it again or follows a link to a protected page Then it is asked`() {
+        val userActions = listOf<(BrowserViewModel) -> Unit>(
+            { it.onReloadOrStop() },
+            { it.onAddressChosen(nas) },
+        )
+        userActions.forEach { act ->
+            val viewModel = shown(nas)
+            viewModel.askPassword(isForPage = false)
+            viewModel.refusePageQuestion()
+
+            act(viewModel)
+            viewModel.display(nas)
+            viewModel.askPassword(isForPage = false)
+
+            assertThat(viewModel.question).isNotNull()
+        }
+
+        val viewModel = shown(nas)
+        viewModel.askPassword(isForPage = false)
+        viewModel.refusePageQuestion()
+        viewModel.onNavigationRequested(nasUi)
+        viewModel.askPassword(isForPage = true)
+        assertThat(viewModel.question).isEqualTo(signIn)
     }
 
     @Test

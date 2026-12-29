@@ -39,6 +39,7 @@ import com.openctv.browser.core.webview.LockedWebViewFactory
 import com.openctv.browser.core.webview.PointerAwareWebView
 import com.openctv.browser.core.webview.RefusedContent
 import com.openctv.browser.features.browser.domain.BrowserNotice
+import com.openctv.browser.features.browser.domain.PageRefresh
 import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.search.domain.SearchRequest
 
@@ -281,9 +282,15 @@ private fun noticeText(notice: BrowserNotice): String = when (notice) {
     }
     is BrowserNotice.AdPopupRefused -> stringResource(R.string.browser_notice_ad_popup_refused, notice.site)
     is BrowserNotice.AdBlockChanged -> {
-        val text = if (notice.isEnabled) R.string.browser_notice_adblock_on else R.string.browser_notice_adblock_off
-        stringResource(text, notice.site)
+        val change = if (notice.isEnabled) R.string.browser_notice_adblock_on else R.string.browser_notice_adblock_off
+        val text = stringResource(change, notice.site)
+        when (notice.refresh) {
+            PageRefresh.None, PageRefresh.Requested -> text
+            PageRefresh.Done -> stringResource(R.string.browser_notice_adblock_refreshed, text)
+            PageRefresh.RefusedForForm -> stringResource(R.string.browser_notice_adblock_form_kept, text)
+        }
     }
+    BrowserNotice.FormNotResent -> stringResource(R.string.browser_notice_form_not_resent)
     BrowserNotice.InsecureHttpShown -> stringResource(R.string.security_notice_http_shown)
     BrowserNotice.UnverifiedCertificateShown -> stringResource(R.string.security_notice_certificate_shown)
     BrowserNotice.SecurityExceptionNotSaved -> stringResource(R.string.security_notice_not_saved)

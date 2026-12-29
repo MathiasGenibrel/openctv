@@ -7,8 +7,9 @@ import kotlinx.coroutines.flow.Flow
  * Favoris de l'utilisateur, stockés uniquement sur l'appareil.
  *
  * Exposé dans `domain/` pour que les autres features (accueil, navigation, réglages) le consomment
- * sans importer `data/`. L'adresse d'un favori est gardée telle quelle ; deux écritures de la même page
- * (`www.`, `http`/`https`, `/` final) désignent le même favori ([BookmarkUrl.key]).
+ * sans importer `data/`. L'adresse d'un favori est gardée telle quelle, sauf ses identifiants
+ * ([BookmarkUrl.withoutCredentials]) ; deux écritures de la même page (`www.`, `http`/`https`, `/` final) désignent le même
+ * favori ([BookmarkUrl.key]).
  *
  * Les flux sont réactifs : `Loading` une seule fois à l'abonnement, puis un `Success` à chaque
  * modification (ajout, retrait), ou un `Error` terminal si le stockage échoue.

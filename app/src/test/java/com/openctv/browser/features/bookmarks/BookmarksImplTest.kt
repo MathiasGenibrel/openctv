@@ -75,6 +75,28 @@ class BookmarksImplTest {
     }
 
     @Test
+    fun `Given a page opened with a user and a password in its address When the user bookmarks it Then they are not stored and the rest is exact`() =
+        runTest {
+            repository().add("https://admin:secret@nas.maison:8096/web/#/films/", " ")
+
+            val address = "https://nas.maison:8096/web/#/films/"
+            coVerify(exactly = 1) { dao.insert(any()) }
+            coVerify { dao.insert(BookmarkEntity(address, address, now)) }
+        }
+
+    @Test
+    fun `Given a favorite stored without the credentials of its address When the user is back on that address Then the star is still on`() =
+        runTest {
+            every { dao.observeAll() } returns flowOf(listOf(BookmarkEntity("http://nas_salon/ui/", "NAS", now)))
+
+            repository().isBookmarked("http://admin:secret@nas_salon/ui/").test {
+                assertThat(awaitItem()).isEqualTo(Resource.Loading)
+                assertThat(awaitItem()).isEqualTo(Resource.Success(true))
+                awaitComplete()
+            }
+        }
+
+    @Test
     fun `Given a favorite saved before exact addresses When the user is back on its page Then it is still a favorite and not added twice`() =
         runTest {
             val saved = BookmarkEntity("https://arte.tv/fr", "arte.tv", now)

@@ -1,9 +1,23 @@
 package com.openctv.browser.features.bookmarks.domain
 
 import java.net.URI
+import java.net.URLDecoder
 
-/** Comparaison et nom des adresses de favoris. Un favori est enregistré et ouvert tel quel : rien ici ne change son adresse. */
+/** Comparaison et nom des adresses de favoris. Un favori garde l'adresse exacte de sa page, hors [withoutCredentials]. */
 object BookmarkUrl {
+    private val AuthorityEnd = charArrayOf('/', '\\', '?', '#')
+
+    /** [url] sans son `utilisateur:motdepasse@` éventuel, qui ne doit pas rester sur la TV ; tout le reste est conservé tel quel. */
+    fun withoutCredentials(url: String): String {
+        val schemeEnd = url.indexOf("://")
+        if (schemeEnd < 0) return url
+        val start = schemeEnd + "://".length
+        val end = url.indexOfAny(AuthorityEnd, start).takeIf { it >= 0 } ?: url.length
+        // Le dernier `@` avant le chemin, comme pour le moteur : le mot de passe peut en contenir un.
+        val authority = url.substring(start, end)
+        return url.replaceRange(start, end, authority.substringAfterLast('@'))
+    }
+
     /**
      * Deux écritures de la même page donnent la même adresse :
      * - espaces autour retirés, schéma et hôte en minuscules ;
@@ -31,7 +45,7 @@ object BookmarkUrl {
      * s'il est la route d'une application (`#/films`, `#!/films`) : c'est alors une autre page.
      */
     fun key(raw: String): String {
-        val normalized = normalize(raw.substringBefore('#'))
+        val normalized = normalize(withoutCredentials(raw).substringBefore('#'))
         val withoutScheme = normalized.substringAfter("://", missingDelimiterValue = normalized)
         return withoutScheme.removePrefix("www.") + routeOf(raw)
     }
@@ -46,8 +60,19 @@ object BookmarkUrl {
 
     /** Nom d'un favori : [pageTitle], ou [siteName] si la page n'en a pas (le moteur donne alors son adresse pour titre). */
     fun titleOf(url: String, pageTitle: String): String {
-        val isAddress = key(pageTitle) == key(url)
-        return if (pageTitle.isBlank() || isAddress) siteName(url) else pageTitle.trim()
+        val title = pageTitle.trim()
+        val isAddress = key(readable(title)) == key(readable(url))
+        return if (title.isEmpty() || isAddress) siteName(url) else title
+    }
+
+    /**
+     * Adresse complète et lisible : le moteur titre `nas.maison/mes films/` la page `http://nas.maison/mes%20films/`. Sans
+     * schéma, [normalize] n'y lirait pas une adresse et garderait son `/` final.
+     */
+    private fun readable(address: String): String {
+        val hasScheme = address.startsWith("http://", ignoreCase = true) || address.startsWith("https://", ignoreCase = true)
+        val complete = if (hasScheme) address else "http://$address"
+        return runCatching { URLDecoder.decode(complete, "UTF-8") }.getOrDefault(complete)
     }
 
     /** Ce qui suit le nom du site : port, chemin, requête, route (`/@arte`) ; vide pour sa page d'accueil. */

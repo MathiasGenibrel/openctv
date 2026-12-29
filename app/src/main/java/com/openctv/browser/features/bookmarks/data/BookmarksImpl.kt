@@ -31,7 +31,7 @@ class BookmarksImpl(
     override suspend fun add(url: String, title: String): Resource<Unit> = write {
         val isAlreadyBookmarked = dao.getAll().ofSite(url).isNotEmpty()
         if (!isAlreadyBookmarked) {
-            val address = url.trim()
+            val address = BookmarkUrl.withoutCredentials(url.trim())
             dao.insert(BookmarkEntity(address, title.ifBlank { address }, Instant.now(clock)))
         }
     }

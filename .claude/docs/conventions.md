@@ -122,7 +122,7 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   moteur poste `onPageStarted` sur le thread principal alors que les premières ressources sont déjà demandées sur un thread
   de fond : la page **demandée** fait foi pour les requêtes dont le `Referer` porte son hôte, la page affichée pour les
   autres. Le `Referer` seul ne suffit pas : pour une ressource d'un cadre ou d'une feuille de style tiers, c'est le tiers.
-  Une page demandée qui ne viendra pas doit être oubliée (`onNavigationAbandoned`) : fichier, lien ou certificat refusé, et **tout
+  Une page demandée qui ne viendra pas doit être oubliée (`onNavigationAbandoned`) : fichier, lien, certificat ou pop-up refusé, et **tout
   `stopLoading()`** (`PointerAwareWebView.onLoadingStopped`, câblé par la fabrique). Sinon une image protégée de son hôte passe pour
   elle, et la question du mot de passe revient sans fin.
 - **Service workers** : hors de toute WebView, donc verrouillés à part et une seule fois par la fabrique
@@ -147,6 +147,14 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   Refusé en trop : le moteur ne distingue pas un pop-up d'un lien ordinaire, donc un lien voulu vers un de ces domaines l'est aussi, et
   les exceptions à chemin ne sont pas lues (`ad.doubleclick.net/ddm/…`). L'utilisateur ouvre l'adresse par la barre, ou coupe le
   bloqueur pour le site.
+
+  **Un pop-up refusé a déjà annulé la navigation en attente** : le moteur n'en garde qu'une et remplace la précédente avant
+  d'appeler `shouldOverrideUrlLoading` (`FrameTreeNode::TakeNavigationRequest`). `BrowserViewModel.onAdPopupRefused` redemande
+  donc le lien perdu (`PendingNavigation.urlToRelaunch`), **une seule fois** par adresse ; une adresse saisie, un formulaire ou un
+  Retour n'est jamais redemandé, la page d'avant reste.
+- **Formulaire** : actualiser une page issue d'un POST le renverrait (commande, message). `onFormResubmission` répond toujours
+  « ne pas renvoyer », et un message le dit. `reload()` n'actualise donc pas toujours : ne jamais annoncer « page actualisée » à la
+  demande, seulement quand la page est revenue (`PageRefresh`).
 - **SSL** : `onReceivedSslError` annule (`cancel()`) par défaut. `proceed()` seulement si `SslErrorPolicy.shouldProceed`
   le décide : erreur de la **page principale**, et exception (`SiteException.Certificate`) accordée par l'utilisateur
   pour **cet hôte exact + cette empreinte SHA-256**. Jamais pour une sous-ressource, jamais sans empreinte lisible.
@@ -175,11 +183,14 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   accorder une partie d'une demande, un mélange avec la caméra ou le micro est donc refusé en bloc, sans question. Accordée
   à l'origine exacte (`request.origin`, port compris : `SiteException.ProtectedMedia.of`), page et cadre en HTTPS ; exception de
   session ou mémorisée, comme les autres. Refus retenu par `PageQuestions` jusqu'à une action de l'utilisateur (`load`, Actualiser),
-  jamais effacé par une navigation de la page elle-même.
+  jamais effacé par une navigation de la page elle-même. Même règle pour le mot de passe d'une **ressource** (image, script) ; une
+  page protégée, elle, le demande à chaque fois qu'on l'ouvre.
 - **Mot de passe HTTP** (`onReceivedHttpAuthRequest`) : le moteur ne dit ni l'adresse ni le cadre, seulement l'hôte ;
   `RequestPage.pageAskingPassword` décide si c'est la page attendue, une ressource de la page affichée, ou un autre hôte (annulé
   sans question). Annuler la page attendue appelle `stopLoading()` **avant** `cancel()`, sinon le moteur affiche la réponse 401, souvent
-  vide ; l'écran rend la page d'avant ou l'erreur `PasswordRequired`. Le `realm`, texte choisi par le site, n'est jamais affiché.
+  vide ; l'écran rend la page d'avant, ou l'erreur `PasswordRequired` s'il n'y en a pas. Une page qui menait d'elle-même à la page
+  protégée (`location.href`, `<meta refresh>` : navigation sans geste, `NavigationOrigin.Page`) ne compte pas comme page d'avant :
+  elle est souvent blanche, et Retour la saute. Le `realm`, texte choisi par le site, n'est jamais affiché.
   L'app ne garde aucun mot de passe, mais le moteur les retient tant que le processus vit et **aucune API ne les lui fait
   oublier** sans effacer aussi les cookies : `HttpAuthMemory` arrête donc le processus à la fermeture de l'app, seulement si un
   mot de passe a été donné. Ne pas retirer cet arrêt sans autre moyen de tenir la promesse affichée.
@@ -236,10 +247,12 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   - `onPageFinished(url)` arrive aussi pour une adresse **abandonnée** (remplacée, arrêtée, 204, schéma refusé) : on ne charge
     et n'enregistre que la fin de la page affichée (`isSameAddress`). Il ne termine **jamais** une navigation en attente :
     lors d'un double OK ou d'un second Retour, celui de la demande remplacée arrive après l'annonce de la nouvelle ;
+  - une navigation lancée par la page **sans geste** est ignorée tant qu'une adresse ouverte par l'app (`loadUrl`) ou une page de
+    l'historique est attendue ; toute autre demande remplace celle en attente, même si l'app la refuse ensuite ;
   - **100 %** n'est jamais annoncé tant qu'une navigation attend, donc lui seul en marque l'arrêt (204, schéma refusé, Arrêter, et
     téléchargement, qui ne donne rien d'autre). L'annonce passe par une file d'attente : `SecureWebChromeClient` relit
     `WebView.getProgress()`, qui vaut 100 si plus rien ne charge (certaines versions finissent sur « 10 % ») et 10 si une autre
-    navigation attend déjà (100 % en retard de la précédente) ;
+    navigation attend déjà (100 % en retard de la précédente). Un lien relancé ignore le 100 % qui arrive avant son départ ;
   - `shouldOverrideUrlLoading` (`onNavigationRequested`) annonce liens et redirections, pas `loadUrl`, l'historique, un
     rechargement ni un formulaire POST : ceux-là se voient à la progression. Un `pushState` annonce lui aussi 10 % puis 100 %
     aussitôt, d'où les 300 ms d'attente avant de l'afficher ;

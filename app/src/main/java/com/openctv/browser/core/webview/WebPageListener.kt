@@ -5,9 +5,11 @@ interface WebPageListener {
     /**
      * Navigation de la page principale vers [url] acceptée (lien, redirection) : le moteur attend le serveur, la page
      * d'avant est toujours affichée. Ni `loadUrl`, ni l'historique, ni un rechargement, ni un formulaire n'y passent : seul
-     * [onProgressChanged] les annonce. [isRedirect] : suite de la navigation déjà en attente, pas un nouveau lien.
+     * [onProgressChanged] les annonce. [isRedirect] : suite de la navigation déjà en attente, pas un nouveau lien. [hasGesture] :
+     * lien cliqué ; sinon la page navigue d'elle-même (`location.href`, `<meta refresh>`). Une redirection garde l'origine de
+     * la navigation qu'elle poursuit.
      */
-    fun onNavigationRequested(url: String, isRedirect: Boolean = false)
+    fun onNavigationRequested(url: String, isRedirect: Boolean = false, hasGesture: Boolean = true)
 
     /** Page validée par le moteur : elle remplace la précédente. */
     fun onPageStarted(url: String)
@@ -33,10 +35,17 @@ interface WebPageListener {
     fun onContentRefused(content: RefusedContent, hasGesture: Boolean)
 
     /**
-     * Le bloqueur a refusé [url], une publicité qui aurait remplacé la page. Ce n'est jamais la navigation déjà en attente
-     * ([onNavigationRequested]), qui suit son cours.
+     * Le bloqueur a refusé [url], une publicité qui aurait remplacé la page. Une navigation déjà en attente
+     * ([onNavigationRequested]) est perdue avec elle : le moteur n'en garde qu'une et l'a annulée pour le pop-up avant de
+     * demander s'il pouvait le suivre.
      */
     fun onAdPopupRefused(url: String)
+
+    /**
+     * La page à actualiser vient d'un formulaire, qui serait envoyé une seconde fois (commande, message…) : rien n'est envoyé ni
+     * rechargé, la page reste telle quelle.
+     */
+    fun onFormResubmissionRefused()
 
     /**
      * La page principale [url] s'affiche malgré un certificat invalide, parce que l'utilisateur a accordé une

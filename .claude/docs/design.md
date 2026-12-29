@@ -134,7 +134,10 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
   `smart_display` dans la couleur de la ligne : pas un danger) ; OK retire l'exception (le focus passe à la
   ligne suivante, au bouton Fermer s'il n'en reste plus) ; icône de tête `no_encryption` `tertiary` (HTTP) ou
   `gpp_bad` `error` (certificat), icône de fin `delete` ; Retour : panneau → Réglages.
-- **Pop-up publicitaire refusé** : la page reste telle quelle, snackbar « Page publicitaire bloquée : <site> ».
+- **Pop-up publicitaire refusé** : la page reste telle quelle, snackbar « Page publicitaire bloquée : <site> ». Un lien cliqué en
+  même temps s'ouvre quand même.
+- **Actualiser une page issue d'un formulaire** : la page reste telle quelle, snackbar « Page non actualisée : elle vient d'un
+  formulaire, qui serait envoyé une seconde fois. »
 - **Navigation / Question de la page** (hors Figma, même dialogue que « Historique / Confirmation ») : scrim 60 % + panneau
   `surfaceContainerHigh` Extra-large 28, 480 dp, titre headlineSmall, texte bodyMedium. Hôte entier, coupé aux points.
   - **Vidéo protégée** (centré) : « Autoriser la vidéo protégée ? », le site qui demande (et la page qui l'affiche, s'ils diffèrent),
@@ -144,7 +147,8 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
     ou mot de passe refusé par le site. » en `error` après un refus ; en HTTP, « le mot de passe part en clair » en `tertiary` ;
     champs `surfaceContainerHighest` Medium « Nom d'utilisateur » (**focalisé**, ou le mot de passe si le nom est déjà connu) et
     « Mot de passe » masqué, « OK pour saisir » quand ils sont vides ; « Annuler » (texte) et « Se connecter » (filled) à droite.
-    Annulé sans page où revenir : écran d'erreur « Cette page demande un mot de passe », « Réessayer » focalisé.
+    Annulé sans page où revenir, ou depuis une page qui menait d'elle-même à la page protégée : écran d'erreur « Cette page
+    demande un mot de passe », « Réessayer » focalisé.
 - **Navigation / Plein écran** `6-6283` : page seule (HUD masqué) — note `6-6294`.
 - **Menu navigateur** `94:2416` (remplace `6-3518`) : panneau latéral droit, scrim, groupes **Vibrant**
   (`tertiaryContainer`, Large 16) : [Bloqueur de pubs (switch, « 12 requêtes bloquées sur ce site »), Ajouter aux
@@ -157,7 +161,8 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
   (Navigation) + 4 = 238 ; 8 d'écart ; groupe 2 = 4 + 48 + 2 + 48 + 4 = 106 ; marge de colonne 8 (anneau de focus) ;
   aide 20 ⇒ 436 dp. Compteur du bloqueur raccourci pour tenir sur une ligne à côté de l'interrupteur : « 12 bloquées sur
   ce site » (0 et 1 au singulier). Bloqueur : OK le coupe ou le remet pour le site, le menu se ferme et la page se recharge,
-  snackbar « Bloqueur désactivé pour <site> · page actualisée » / « Bloqueur activé pour <site> · page actualisée ».
+  snackbar « Bloqueur désactivé pour <site> » / « Bloqueur activé pour <site> », complétée par « · page actualisée » quand la page
+  est revenue, ou par « · page non actualisée, elle vient d'un formulaire ».
   Navigation : OK bascule le mode pour le site ouvert (mémorisé), le menu se ferme, snackbar
   « Navigation par éléments pour <hôte> » / « Navigation au curseur pour <hôte> ».
 - **Menu / Moteur de recherche** `6-5331` : radios DuckDuckGo (Par défaut), Google, Bing, Qwant (Sans

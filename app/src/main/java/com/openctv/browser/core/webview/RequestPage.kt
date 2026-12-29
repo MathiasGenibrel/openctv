@@ -36,7 +36,10 @@ class RequestPage {
         requested = null
     }
 
-    /** La page demandée n'arrivera pas (fichier, lien ou certificat refusé, chargement arrêté) : la page affichée reste la bonne. */
+    /**
+     * La page demandée n'arrivera pas (fichier, lien ou certificat refusé, pop-up refusé qui l'a remplacée, chargement arrêté) :
+     * la page affichée reste la bonne.
+     */
     fun onNavigationAbandoned() {
         requested = null
     }

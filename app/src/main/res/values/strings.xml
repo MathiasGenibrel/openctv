@@ -47,8 +47,12 @@
     <string name="browser_notice_bookmark_failed">Le favori n\'a pas pu être enregistré.</string>
     <string name="browser_notice_adblock_failed">Le réglage du bloqueur n\'a pas pu être enregistré.</string>
     <!-- %1$s : site de la page -->
-    <string name="browser_notice_adblock_off">Bloqueur désactivé pour %1$s · page actualisée</string>
-    <string name="browser_notice_adblock_on">Bloqueur activé pour %1$s · page actualisée</string>
+    <string name="browser_notice_adblock_off">Bloqueur désactivé pour %1$s</string>
+    <string name="browser_notice_adblock_on">Bloqueur activé pour %1$s</string>
+    <!-- %1$s : l'un des deux textes ci-dessus -->
+    <string name="browser_notice_adblock_refreshed">%1$s · page actualisée</string>
+    <string name="browser_notice_adblock_form_kept">%1$s · page non actualisée, elle vient d\'un formulaire</string>
+    <string name="browser_notice_form_not_resent">Page non actualisée : elle vient d\'un formulaire, qui serait envoyé une seconde fois.</string>
     <!-- %1$s : site de la publicité -->
     <string name="browser_notice_ad_popup_refused">Page publicitaire bloquée : %1$s</string>
     <string name="browser_notice_setting_failed">Le réglage n\'a pas pu être enregistré.</string>
