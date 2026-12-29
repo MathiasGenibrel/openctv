@@ -87,9 +87,9 @@ internal class BrowserFullscreen(
 /**
  * Monte le lecteur **directement dans le `decorView`** de la fenêtre (montage prévu par Android pour
  * `onShowCustomView`), plein écran dès l'attachement, avec le focus Android pour que OK / flèches atteignent
- * le lecteur sans passer par le focus Compose. Écran maintenu allumé tant qu'il est affiché ; Retour est
- * intercepté par le conteneur et remis à l'`OnBackPressedDispatcher` (donc au `BackHandler` de l'écran, qui
- * quitte le plein écran) : la page ne peut ni l'avaler ni le détourner.
+ * le lecteur sans passer par le focus Compose. Retour est intercepté par le conteneur et remis à
+ * l'`OnBackPressedDispatcher` (donc au `BackHandler` de l'écran, qui quitte le plein écran) : la page ne peut ni
+ * l'avaler ni le détourner.
  *
  * **Le montage est synchrone, dans `onShowCustomView`.** Tant que la vue du lecteur n'est pas attachée à la
  * fenêtre, Chromium passe la page en `visibilityState = "hidden"` : YouTube met alors la vidéo en pause (puis
@@ -137,7 +137,6 @@ private class FullscreenContainer(
 ) : FrameLayout(context) {
     init {
         setBackgroundColor(Color.BLACK)
-        keepScreenOn = true
         isFocusable = true
         isFocusableInTouchMode = true
         descendantFocusability = FOCUS_AFTER_DESCENDANTS

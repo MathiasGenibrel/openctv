@@ -2,6 +2,7 @@ package com.openctv.browser
 
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
@@ -104,6 +105,9 @@ class MainActivity : ComponentActivity() {
         // Fenêtre de démarrage OpenCTV (thème Theme.OpenCTV.Starting) ; avant super.onCreate, elle bascule sur le thème normal.
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // Jamais l'économiseur d'écran de la TV sur OpenCTV : lire une page ou un menu se fait sans toucher la télécommande.
+        // Porté par la fenêtre, donc tous les écrans, et rendu au système dès que l'app n'est plus affichée.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Charge le moteur WebView en tâche de fond pendant l'écran de démarrage (sans effet s'il ne le gère pas).
         webViewFactory.warmUp(this)
         setContent {

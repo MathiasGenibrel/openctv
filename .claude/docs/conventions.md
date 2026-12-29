@@ -47,6 +47,9 @@ single<BookmarksContract> { BookmarksImpl(get()) }
   menu, saisie) : `Modifier.focusTrap()` sur la surcouche (`SidePanelOverlay` pour un panneau latéral),
   plutôt que de désactiver l'écran dessous.
 - Pas de dépendance au tactile (`android.hardware.touchscreen` non requis dans le manifest).
+- **Veille** : `MainActivity` pose `FLAG_KEEP_SCREEN_ON` sur sa fenêtre, seul endroit qui le décide (accueil, menus, pages,
+  vidéo) : l'économiseur d'écran de la TV ne démarre jamais tant qu'OpenCTV est affiché. Pas de `WakeLock` ni de
+  `keepScreenOn` par écran.
 
 ## WebView
 - La `WebView` n'est créée **que** par la fabrique de `core/webview/`, qui applique les réglages de
