@@ -90,21 +90,30 @@ internal fun PageView(webView: PointerAwareWebView, zoom: PageZoom, isVisible: B
 internal fun WebViewLifecycle(webView: PointerAwareWebView, fullscreen: BrowserFullscreen) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, webView, fullscreen) {
-        val observer = LifecycleEventObserver { _, event ->
-            // Morte en arrière-plan, elle n'est remplacée qu'après la reprise : elle ne doit pas être réveillée.
-            if (webView.isRendererGone) return@LifecycleEventObserver
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> webView.onPause()
-                Lifecycle.Event.ON_RESUME -> webView.onResume()
-                else -> Unit
-            }
-        }
+        val observer = LifecycleEventObserver { _, event -> webView.follow(event) }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            // Quittée hors écran : la prochaine WebView naîtrait avec ses minuteurs suspendus.
+            webView.onAppShown()
             if (webView.isRendererGone) fullscreen.onHide() else fullscreen.exit()
             webView.destroy()
         }
+    }
+}
+
+/**
+ * Ce que la page fait quand l'app change d'état : en pause (panneau du système par-dessus), elle ne se dessine plus ; plus
+ * affichée du tout, elle se tait et s'arrête ([PointerAwareWebView.onAppHidden]).
+ */
+internal fun PointerAwareWebView.follow(event: Lifecycle.Event) {
+    when (event) {
+        Lifecycle.Event.ON_START -> onAppShown()
+        Lifecycle.Event.ON_STOP -> onAppHidden()
+        // Morte en arrière-plan, elle n'est remplacée qu'après la reprise : elle ne doit pas être réveillée.
+        Lifecycle.Event.ON_PAUSE -> if (!isRendererGone) onPause()
+        Lifecycle.Event.ON_RESUME -> if (!isRendererGone) onResume()
+        else -> Unit
     }
 }
 

@@ -34,6 +34,14 @@ enum class MediaCommand(internal val script: String) {
     }
 }
 
+/**
+ * L'app quitte l'écran ([PointerAwareWebView.onAppHidden]) : tout ce qui joue dans la page se met en pause. Même famille de
+ * scripts constants que [MediaCommand], sans résultat lu. Un lecteur dans le cadre d'un autre site reste hors d'atteinte : son
+ * coupé, il ne s'entend plus.
+ */
+internal const val PauseAllMediaScript =
+    "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();});}catch(e){}})()"
+
 /** Pas d'un saut Gauche / Droite. */
 private const val SEEK_SECONDS = 10
 

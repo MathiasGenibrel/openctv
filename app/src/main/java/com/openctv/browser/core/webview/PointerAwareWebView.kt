@@ -8,6 +8,8 @@ import android.view.MotionEvent
 import android.view.PointerIcon
 import android.view.View
 import android.webkit.WebView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.openctv.browser.core.zoom.PageZoom
 import kotlin.math.roundToInt
 
@@ -82,6 +84,28 @@ class PointerAwareWebView(context: Context) : WebView(context) {
     fun runMediaCommand(command: MediaCommand, onNoVideo: () -> Unit = {}) {
         if (isRendererGone) return
         evaluateJavascript(command.script) { result -> if (!MediaCommand.isVideoReached(result)) onNoVideo() }
+    }
+
+    /**
+     * L'app n'est plus affichée. `onPause()` ne suffit pas : le son continuerait par-dessus une autre application, et les
+     * minuteurs de la page (réseau, publicités) aussi. La vidéo ne repart pas seule au retour : Lecture la relance.
+     * Les minuteurs sont suspendus pour **tout le processus** : [onAppShown] doit toujours suivre, même sur une vue morte.
+     */
+    fun onAppHidden() {
+        if (!isRendererGone) {
+            evaluateJavascript(PauseAllMediaScript, null)
+            setMuted(true)
+        }
+        pauseTimers()
+    }
+
+    fun onAppShown() {
+        resumeTimers()
+        if (!isRendererGone) setMuted(false)
+    }
+
+    private fun setMuted(isMuted: Boolean) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) WebViewCompat.setAudioMuted(this, isMuted)
     }
 
     /**

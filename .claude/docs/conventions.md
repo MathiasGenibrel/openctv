@@ -266,6 +266,10 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
 
   C'est ce qui permet à la fabrique `setRendererPriorityPolicy(IMPORTANT, waivedWhenNotVisible = true)` : le moteur d'une page
   non visible (`View.INVISIBLE` sous une erreur compris) peut être tué avant l'app. Ne pas retirer l'un sans l'autre.
+- **App plus affichée** (`ON_STOP`, `PointerAwareWebView.onAppHidden`) : médias en pause, son coupé (`setAudioMuted`, seul à
+  atteindre le lecteur d'un cadre d'un autre site) et `pauseTimers()`. `onPause()` seul laisse le son et le réseau de la page
+  continuer sous une autre application. `pauseTimers()` vaut pour tout le processus : `onAppShown` suit toujours, même pour une
+  WebView morte ou quittée hors écran, sinon la suivante naîtrait figée.
 - **Défilement**, sans JavaScript. **Bord du curseur** (`PointerAwareWebView.scrollByOnScreen`) : la page d'abord (`scrollBy`) ;
   dans un sens où elle ne défile pas (application web à hauteur d'écran, carrousel) ou plus, un événement de molette
   (`sendWheel`) fait défiler la zone interne sous le pointeur. **Chaîne ±** (`scrollOneScreen`) : toujours la molette, donc la
@@ -290,6 +294,7 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
      et Pause deviennent un tap natif au centre du lecteur (`tapCenter`) ; un saut y reste sans effet.
      Sans risque parce que ce booléen ne choisit qu'entre rien et ce tap : une page qui ment n'obtient que le clic que l'utilisateur
      demandait déjà sur elle. Ne jamais lire autre chose, ni décider autre chose avec lui ;
+     Même famille, sans résultat lu : `PauseAllMediaScript`, quand l'app quitte l'écran ;
   2. **masquage des bandeaux de cookies** (`CosmeticStyleScript`, liste « EasyList Cookie », réglage « Bandeaux de
      cookies ») : un **modèle de script constant** qui n'ajoute qu'un élément `<style>` et y insère, par
      `CSSStyleSheet.insertRule` (une règle par appel, donc rien ne « sort » de sa règle ; non bloqué par une CSP
