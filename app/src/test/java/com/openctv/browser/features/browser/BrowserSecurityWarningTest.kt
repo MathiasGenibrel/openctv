@@ -82,6 +82,19 @@ class BrowserSecurityWarningTest {
     }
 
     @Test
+    fun `Given an IPv6 device over http When the user shows the page Then only this address is allowed and the page loads`() = runTest {
+        val exceptions = FakeSecurityExceptions()
+        val viewModel = viewModel("http://[fd00::1]:8080/", exceptions)
+        viewModel.onWebViewReady()
+        assertThat(viewModel.pageState.value.site).isEqualTo("[fd00::1]")
+
+        viewModel.continueDespiteWarning(isRemembered = false)
+
+        assertThat(exceptions.requests).containsExactly(SiteException.Http("[fd00::1]") to false)
+        viewModel.commands.test { assertThat(awaitItem()).isEqualTo(BrowserCommand.Load("http://[fd00::1]:8080/")) }
+    }
+
+    @Test
     fun `Given an http warning When the user ticks the box and continues Then the exception is remembered on the TV`() = runTest {
         val exceptions = FakeSecurityExceptions()
         val viewModel = viewModel(httpUrl, exceptions)

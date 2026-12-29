@@ -8,8 +8,9 @@ package com.openctv.browser.core.security
  * |---|---|---|
  * | `localhost`, extension privée (`gitlab.tools.internal`, `nas.local`…) | oui | oui |
  * | IPv4 privée ou de bouclage (`192.168.1.10`, `127.0.0.1`) | oui | oui |
- * | IPv4 publique (`8.8.8.8`) | oui : une IP saisie désigne en pratique un appareil (comportement historique) | non |
- * | nom sans point (`nas`), IPv6 privée (`[::1]`) | non : la barre d'adresse n'en fait pas une adresse sans schéma | oui |
+ * | IPv6 privée ou de bouclage (`[fd00::1]`, `[::1]`) | oui | oui |
+ * | IP publique (`8.8.8.8`, `[2001:db8::1]`) | oui : une IP saisie désigne en pratique un appareil (comportement historique) | non |
+ * | nom sans point (`nas`) | non : la barre d'adresse n'en fait pas une adresse sans schéma | oui |
  * | tout le reste (`internal.evil.com`) | non | non |
  *
  * Les deux prédicats ignorent la casse et le `.` final (`GitLab.Tools.Internal.`). L'extension doit être le
@@ -40,8 +41,8 @@ fun isLocalNetworkHost(host: String?): Boolean {
  */
 fun isHttpByDefaultHost(host: String): Boolean {
     val name = normalized(host)
-    val isIpv4 = ipv4Octets(name) != null
-    return name == Localhost || isIpv4 || hasPrivateNetworkSuffix(name)
+    val isAddress = ipv4Octets(name) != null || isIpv6(name)
+    return name == Localhost || isAddress || hasPrivateNetworkSuffix(name)
 }
 
 private fun normalized(host: String): String = host.lowercase().removeSuffix(".")
@@ -65,8 +66,10 @@ private fun isPrivateIpv4(octets: List<Int>): Boolean {
         (first == 172 && second in 16..31) || (first == 169 && second == 254)
 }
 
+/** Un hôte entre crochets est une IPv6 (seule forme possible dans une adresse web). */
+private fun isIpv6(host: String): Boolean = host.startsWith("[")
+
 private fun isPrivateIpv6(host: String): Boolean {
     val address = host.removePrefix("[").removeSuffix("]")
-    val isIpv6 = host.startsWith("[")
-    return isIpv6 && (address == "::1" || address.startsWith("fc") || address.startsWith("fd") || address.startsWith("fe80"))
+    return isIpv6(host) && (address == "::1" || address.startsWith("fc") || address.startsWith("fd") || address.startsWith("fe80"))
 }

@@ -52,6 +52,12 @@ class BookmarkUrlTest {
     }
 
     @Test
+    fun `Given an IPv6 address When naming the site Then the whole address is kept without its port`() {
+        assertThat(BookmarkUrl.siteName("http://[fd00::1]:8080/admin")).isEqualTo("[fd00::1]")
+        assertThat(BookmarkUrl.siteName("http://[fd00::1]")).isEqualTo("[fd00::1]")
+    }
+
+    @Test
     fun `Given an internal http site When bookmarked Then the http scheme is kept`() {
         assertThat(BookmarkUrl.normalize("http://Gitlab-Dashboard.tools.internal/"))
             .isEqualTo("http://gitlab-dashboard.tools.internal")

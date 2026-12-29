@@ -16,6 +16,9 @@ interface HistoryContract {
 
     suspend fun remove(id: Long): Resource<Unit>
 
-    /** Efface tout l'historique (favoris, réglages et cookies ne sont pas touchés). */
+    /**
+     * Efface toutes les entrées, et rien d'autre. Un effacement demandé par l'utilisateur passe par
+     * `ClearBrowsingData.clearHistory`, qui oublie aussi la dernière page mémorisée.
+     */
     suspend fun clear(): Resource<Unit>
 }

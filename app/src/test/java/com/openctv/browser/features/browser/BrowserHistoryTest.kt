@@ -31,6 +31,7 @@ class BrowserHistoryTest {
     private val url = "https://www.arte.tv/fr/"
     private val bookmarks = FakeBookmarks()
     private val visits = RecordingVisits()
+    private val lastPages = mutableListOf<String>()
 
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -39,7 +40,22 @@ class BrowserHistoryTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(securityExceptions: FakeSecurityExceptions = FakeSecurityExceptions()) =
-        BrowserViewModel(url, bookmarks, securityExceptions = securityExceptions, pageVisits = visits)
+        BrowserViewModel(
+            url, bookmarks, onPageVisited = { lastPages += it }, securityExceptions = securityExceptions, pageVisits = visits,
+        )
+
+    /** La page [url] est affichée et enregistrée, puis l'utilisateur efface tout l'historique par-dessus. */
+    private fun clearedOverShownPage(): BrowserViewModel {
+        val viewModel = viewModel()
+        viewModel.onPageStarted(url)
+        viewModel.onUrlChanged(url, canGoBack = false, canGoForward = false)
+        viewModel.onPageFinished(url)
+        viewModel.openHistory()
+        viewModel.forgetOpenPage()
+        visits.recorded.clear()
+        lastPages.clear()
+        return viewModel
+    }
 
     @Test
     fun `Given a page finishes loading with its title When it is displayed Then it is recorded once with that title`() = runTest {
@@ -188,6 +204,59 @@ class BrowserHistoryTest {
             assertThat(awaitItem()).isEqualTo(BrowserCommand.Load(url))
             expectNoEvents()
         }
+    }
+
+    @Test
+    fun `Given the history was cleared over an open page When the page changes its title or finishes again Then it is not recorded again`() = runTest {
+        val viewModel = clearedOverShownPage()
+
+        viewModel.onTitleChanged("(1) ARTE")
+        viewModel.onUrlChanged(url, canGoBack = false, canGoForward = false)
+        viewModel.onPageFinished(url)
+        viewModel.closeHistory()
+        viewModel.onTitleChanged("(2) ARTE")
+
+        assertThat(visits.recorded).isEmpty()
+        assertThat(lastPages).isEmpty()
+    }
+
+    @Test
+    fun `Given the history was cleared over a page still loading When the page finishes Then it is not recorded`() = runTest {
+        val viewModel = viewModel()
+        viewModel.onPageStarted(url)
+        viewModel.openHistory()
+        viewModel.forgetOpenPage()
+
+        viewModel.onUrlChanged(url, canGoBack = false, canGoForward = false)
+        viewModel.onTitleChanged("ARTE")
+        viewModel.onPageFinished(url)
+
+        assertThat(viewModel.pageState.value).isInstanceOf(PageState.Loaded::class.java)
+        assertThat(visits.recorded).isEmpty()
+        assertThat(lastPages).isEmpty()
+    }
+
+    @Test
+    fun `Given the history was cleared over an open page When the user reloads it or follows a link Then the visit is recorded`() = runTest {
+        val viewModel = clearedOverShownPage()
+        val next = "https://france.tv/"
+
+        viewModel.onPageStarted(url)
+        viewModel.onPageFinished(url)
+        viewModel.onPageStarted(next)
+        viewModel.onPageFinished(next)
+
+        assertThat(visits.recorded).containsExactly(url to "", next to "").inOrder()
+        assertThat(lastPages).containsExactly(url, next).inOrder()
+    }
+
+    @Test
+    fun `Given the history was cleared over a single-page site When the user opens another of its pages Then that page is recorded`() = runTest {
+        val viewModel = clearedOverShownPage()
+
+        viewModel.onUrlChanged("${url}videos/", canGoBack = true, canGoForward = false)
+
+        assertThat(visits.recorded).containsExactly("${url}videos/" to "")
     }
 
     @Test
