@@ -3,6 +3,7 @@ package com.openctv.browser.core.webview
 import android.graphics.Bitmap
 import android.net.http.SslError
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SafeBrowsingResponse
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -12,15 +13,19 @@ import android.webkit.WebViewClient
 import com.openctv.browser.core.security.NoSecurityExceptions
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import com.openctv.browser.core.security.SiteHost
+import java.io.ByteArrayInputStream
 
 /**
  * Client de base : navigation limitée à http/https, erreurs de page remontées. Adaptateur Android de
  * [PageSecurityGuard], qui décide :
  * - page principale en HTTP : avertissement au lieu de la page, sauf exception (`shouldOverrideUrlLoading`, et
- *   revérifiée à `onPageStarted` pour les chemins qui n'y passent pas : historique, rechargement, POST) ;
+ *   revérifiée à `onPageStarted` pour les chemins qui n'y passent pas : historique, rechargement, POST) ; ces chemins
+ *   sont coupés dès la requête (`shouldInterceptRequest`), avant que rien ne parte en clair ;
  * - SSL : `cancel()` par défaut ; `proceed()` seulement pour la page principale, avec une exception de
  *   l'utilisateur pour cet hôte et cette empreinte de certificat ([SslErrorPolicy.shouldProceed]) ;
  * - page affichée par un `proceed()` retenu par le moteur : badge maintenu, ou rechargement si l'exception a été retirée.
+ *
+ * Fichier à télécharger ou lien vers une autre application : rien n'est lancé, l'écran le dit ([RefusedContent]).
  *
  * Masquage des bandeaux de cookies (seconde exception à l'interdiction d'`evaluateJavascript`, cf. [CosmeticStyleScript]) :
  * décidé par [CosmeticStyleGate], évalué au premier rendu de la page (`onPageCommitVisible`, sinon `onPageFinished`).
@@ -30,18 +35,24 @@ class SecureWebViewClient(
     private val requestInterceptor: RequestInterceptor = RequestInterceptor.PassThrough,
     securityExceptions: SecurityExceptionsContract = NoSecurityExceptions,
     cosmetics: CosmeticSelectionSource = CosmeticSelectionSource.None,
+    private val requestPage: RequestPage = RequestPage(),
 ) : WebViewClient() {
 
     private val cosmeticStyle = CosmeticStyleGate(cosmetics)
-
-    /** Écrite sur le thread principal, lue depuis le thread de `shouldInterceptRequest`. */
-    @Volatile
-    private var currentPageUrl: String? = null
 
     private val guard = PageSecurityGuard(securityExceptions)
 
     /** Les événements de la page encore en file après la mort de son moteur sont ignorés : ils la rouvriraient. */
     private var isRendererGone = false
+
+    /** Dernier lien refusé : le moteur annonce ensuite la fin de cette navigation, qui n'est pas celle d'une page. */
+    private var refusedUrl: String? = null
+
+    /**
+     * La dernière navigation suivie est partie d'un clic : le moteur ne le dit qu'à son départ, et annonce toujours ses
+     * redirections sans geste. Un formulaire POST ne passe pas par [shouldOverrideUrlLoading] : son départ est inconnu.
+     */
+    private var isNavigationFromClick = false
 
     /** Toujours `true` : `false` laisserait Android fermer toute l'app avec le moteur. L'écran décide de la suite. */
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -55,8 +66,12 @@ class SecureWebViewClient(
         val requestUrl = request.url.toString()
         return when (val decision = guard.navigationOf(requestUrl, request.isForMainFrame)) {
             // Seule une navigation réellement suivie (lien, redirection) devient le cadre principal attendu.
-            NavigationDecision.Allow -> false.also { guard.onMainFrameRequest(requestUrl, request.isForMainFrame) }
-            NavigationDecision.Refuse -> true
+            NavigationDecision.Allow -> false.also {
+                onRequest(requestUrl, request.isForMainFrame)
+                val isNewNavigation = request.isForMainFrame && !request.isRedirect
+                if (isNewNavigation) isNavigationFromClick = request.hasGesture()
+            }
+            NavigationDecision.Refuse -> true.also { if (request.isForMainFrame) onLinkRefused(requestUrl, isFromClick(request)) }
             is NavigationDecision.WarnHttp -> true.also { warnInsecureHttp(decision.warningFor(requestUrl)) }
         }
     }
@@ -64,9 +79,46 @@ class SecureWebViewClient(
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
         val requestUrl = request.url.toString()
         // `loadUrl` ne passe pas par shouldOverrideUrlLoading : c'est ici qu'on voit la page principale demandée.
-        guard.onMainFrameRequest(requestUrl, request.isForMainFrame)
-        if (request.isForMainFrame) cosmeticStyle.onMainFrameRequest(requestUrl)
-        return requestInterceptor.intercept(requestUrl, currentPageUrl, request.isForMainFrame)
+        onRequest(requestUrl, request.isForMainFrame)
+        if (request.isForMainFrame) {
+            cosmeticStyle.onMainFrameRequest(requestUrl)
+            // Formulaire POST, historique, rechargement : sans cette réponse vide, la requête partirait en clair avant
+            // l'avertissement affiché par onPageStarted.
+            val isInsecurePage = guard.navigationOf(requestUrl, isMainFrame = true) is NavigationDecision.WarnHttp
+            if (isInsecurePage) return emptyPage()
+        }
+        return requestInterceptor.intercept(requestUrl, requestPage.pageOf(request.referer), request.isForMainFrame)
+    }
+
+    private fun onRequest(url: String, isMainFrame: Boolean) {
+        guard.onMainFrameRequest(url, isMainFrame)
+        if (isMainFrame) requestPage.onMainFrameRequest(url)
+    }
+
+    private fun isFromClick(request: WebResourceRequest): Boolean {
+        val isRedirectOfClick = request.isRedirect && isNavigationFromClick
+        return request.hasGesture() || isRedirectOfClick
+    }
+
+    private fun onLinkRefused(url: String, hasGesture: Boolean) {
+        refusedUrl = url
+        requestPage.onNavigationAbandoned()
+        listener.onContentRefused(RefusedContent.Link, hasGesture)
+    }
+
+    /**
+     * La page demandée est un fichier (PDF, archive…) : rien n'est téléchargé, hors MVP. Le moteur n'envoie aucun autre
+     * événement pour cette navigation, et ne dit pas si elle vient d'un clic.
+     */
+    fun onDownloadOffered() {
+        if (isRendererGone) return
+        requestPage.onNavigationAbandoned()
+        listener.onContentRefused(RefusedContent.File, hasGesture = true)
+    }
+
+    /** Page signalée par Safe Browsing : l'écran d'alerte du moteur, sans sa proposition d'envoyer un rapport à Google. */
+    override fun onSafeBrowsingHit(view: WebView, request: WebResourceRequest, threatType: Int, callback: SafeBrowsingResponse) {
+        callback.showInterstitial(/* allowReporting = */ false)
     }
 
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
@@ -79,7 +131,8 @@ class SecureWebViewClient(
             warnInsecureHttp(check.warning)
             return
         }
-        currentPageUrl = url
+        refusedUrl = null
+        requestPage.onPageStarted(url)
         (view as? PointerAwareWebView)?.onNewPage()
         cosmeticStyle.onPageStarted(url)
         listener.onPageStarted(url)
@@ -94,6 +147,7 @@ class SecureWebViewClient(
 
     override fun onPageFinished(view: WebView, url: String) {
         if (isRendererGone) return
+        if (url == refusedUrl) return
         listener.onPageFinished(url)
         applyStyle(view, url)
         // Le certificat de la page n'est pas forcément connu dès onPageStarted : seconde vérification.
@@ -160,4 +214,6 @@ class SecureWebViewClient(
         )
         listener.onLoadError(WebLoadError(error.url, LoadErrorCause.InvalidCertificate, warning))
     }
+
+    private fun emptyPage() = WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(ByteArray(0)))
 }

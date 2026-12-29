@@ -7,6 +7,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import com.openctv.browser.core.security.NoSecurityExceptions
 import com.openctv.browser.core.security.SecurityExceptionsContract
+import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -20,7 +21,8 @@ import java.util.concurrent.Executors
  * Seul endroit qui crée et configure une `WebView`. Aucune feature ne touche `WebSettings`.
  * Réglages verrouillés : pas d'accès fichier/contenu, contenu mixte interdit, Safe Browsing si
  * disponible, aucune interface JavaScript exposée aux pages. Erreurs SSL annulées, sauf exception explicite de
- * l'utilisateur (hôte + empreinte) pour la page principale : voir [SecureWebViewClient].
+ * l'utilisateur (hôte + empreinte) pour la page principale : voir [SecureWebViewClient]. Les service workers, communs au
+ * processus et hors de toute WebView, reçoivent les mêmes verrous et le même bloqueur ([lockServiceWorkers]).
  */
 class LockedWebViewFactory(
     private val requestInterceptor: RequestInterceptor = RequestInterceptor.PassThrough,
@@ -45,9 +47,37 @@ class LockedWebViewFactory(
         }
     }
 
+    /** Page de la dernière WebView créée : les requêtes d'un service worker n'en désignent aucune. */
+    @Volatile
+    private var currentPage: RequestPage? = null
+
+    private var areServiceWorkersLocked = false
+
+    /** Client et réglages des service workers : ils valent pour tout le processus, donc posés une fois, avant toute page. */
+    private fun lockServiceWorkers() {
+        if (areServiceWorkersLocked) return
+        areServiceWorkersLocked = true
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)) return
+        val controller = ServiceWorkerControllerCompat.getInstance()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_FILE_ACCESS)) {
+            controller.serviceWorkerWebSettings.allowFileAccess = false
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_CONTENT_ACCESS)) {
+            controller.serviceWorkerWebSettings.allowContentAccess = false
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) {
+            controller.setServiceWorkerClient(SecureServiceWorkerClient(requestInterceptor) { currentPage?.shownUrl })
+        }
+    }
+
+    fun create(context: Context, listener: WebPageListener, fullscreenHost: FullscreenHost): PointerAwareWebView {
+        lockServiceWorkers()
+        return createLocked(context, listener, fullscreenHost)
+    }
+
     // JavaScript est indispensable au web moderne ; le reste est verrouillé ci-dessous.
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(context: Context, listener: WebPageListener, fullscreenHost: FullscreenHost): PointerAwareWebView =
+    private fun createLocked(context: Context, listener: WebPageListener, fullscreenHost: FullscreenHost): PointerAwareWebView =
         PointerAwareWebView(context).apply {
             // Hauteur exacte, jamais WRAP_CONTENT : le moteur lit ces layoutParams (pas la mesure) et, en WRAP_CONTENT,
             // force une hauteur de mise en page nulle (`100vh` = 0, `html { height: 100% }` = 0, page agrandie et décalée).
@@ -83,7 +113,11 @@ class LockedWebViewFactory(
             // que toute page affichée malgré un certificat invalide repasse par le garde de cette WebView (badge,
             // exception retirée entre-temps). Cf. PageSecurityGuard.
             clearSslPreferences()
-            webViewClient = SecureWebViewClient(listener, requestInterceptor, securityExceptions, cosmetics)
+            val page = RequestPage().also { currentPage = it }
+            val client = SecureWebViewClient(listener, requestInterceptor, securityExceptions, cosmetics, page)
+            webViewClient = client
+            // Aucun téléchargement : sans cet écouteur, un lien vers un fichier n'aurait aucun effet visible.
+            setDownloadListener { _, _, _, _, _ -> client.onDownloadOffered() }
             webChromeClient = SecureWebChromeClient(listener, fullscreenHost)
         }
 }

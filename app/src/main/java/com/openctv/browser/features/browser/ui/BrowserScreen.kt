@@ -35,6 +35,7 @@ import com.openctv.browser.core.designsystem.OverscanSafeArea
 import com.openctv.browser.core.navmode.NavigationMode
 import com.openctv.browser.core.webview.LockedWebViewFactory
 import com.openctv.browser.core.webview.PointerAwareWebView
+import com.openctv.browser.core.webview.RefusedContent
 import com.openctv.browser.features.browser.domain.BrowserNotice
 import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.search.domain.SearchRequest
@@ -248,6 +249,10 @@ private fun noticeText(notice: BrowserNotice): String = when (notice) {
     BrowserNotice.BookmarkFailed -> stringResource(R.string.browser_notice_bookmark_failed)
     BrowserNotice.AdBlockFailed -> stringResource(R.string.browser_notice_adblock_failed)
     BrowserNotice.SettingFailed -> stringResource(R.string.browser_notice_setting_failed)
+    is BrowserNotice.ContentRefused -> when (notice.content) {
+        RefusedContent.File -> stringResource(R.string.browser_notice_file_refused)
+        RefusedContent.Link -> stringResource(R.string.browser_notice_link_refused)
+    }
     BrowserNotice.InsecureHttpShown -> stringResource(R.string.security_notice_http_shown)
     BrowserNotice.UnverifiedCertificateShown -> stringResource(R.string.security_notice_certificate_shown)
     BrowserNotice.SecurityExceptionNotSaved -> stringResource(R.string.security_notice_not_saved)

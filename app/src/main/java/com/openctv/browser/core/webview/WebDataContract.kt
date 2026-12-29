@@ -10,18 +10,26 @@ import com.openctv.browser.core.common.Resource
  */
 interface WebDataContract {
     /**
-     * Cookies, stockage web (localStorage, IndexedDB, cache d'applications…) et identifiants d'authentification HTTP
-     * de tous les sites : l'utilisateur est déconnecté partout. Les exceptions de sécurité, les zooms par site et
-     * les favoris ne sont pas ici et ne sont pas touchés.
+     * Cookies, stockage web (localStorage, IndexedDB, service workers et leur Cache Storage), cache HTTP et identifiants
+     * d'authentification HTTP de tous les sites : l'utilisateur est déconnecté partout. Les exceptions de sécurité, les
+     * zooms par site et les favoris ne sont pas ici et ne sont pas touchés. Le succès dit ce qui a pu rester.
      */
-    suspend fun clearSiteData(): Resource<Unit>
+    suspend fun clearSiteData(): Resource<SiteDataErasure>
 
     /** Cache HTTP du moteur (images et fichiers temporaires). */
     suspend fun clearCache(): Resource<Unit>
 }
 
+/** Portée réelle d'un effacement réussi : elle dépend de l'âge du moteur de la TV. */
+enum class SiteDataErasure {
+    Complete,
+
+    /** Moteur trop ancien : les service workers et leur Cache Storage, qu'aucune autre API n'efface, sont restés. */
+    ServiceWorkersKept,
+}
+
 /** Sans moteur (tests, écrans sans WebView) : rien à effacer. */
 object NoWebData : WebDataContract {
-    override suspend fun clearSiteData(): Resource<Unit> = Resource.Success(Unit)
+    override suspend fun clearSiteData(): Resource<SiteDataErasure> = Resource.Success(SiteDataErasure.Complete)
     override suspend fun clearCache(): Resource<Unit> = Resource.Success(Unit)
 }

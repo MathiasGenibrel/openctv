@@ -1,6 +1,7 @@
 package com.openctv.browser.features.browser.domain
 
 import com.openctv.browser.core.navmode.NavigationMode
+import com.openctv.browser.core.webview.RefusedContent
 import com.openctv.browser.core.zoom.PageZoom
 
 /** Interface affichée par-dessus la page (barre d'outils, aide) ; calculée hors de la vue, voir [browserHudOf]. */
@@ -71,6 +72,9 @@ sealed interface BrowserNotice {
     data object BookmarkFailed : BrowserNotice
     data object AdBlockFailed : BrowserNotice
     data object SettingFailed : BrowserNotice
+
+    /** Fichier ou lien vers une autre application : rien ne s'ouvre, la page affichée ne change pas. */
+    data class ContentRefused(val content: RefusedContent) : BrowserNotice
 
     /** Page HTTP affichée par exception : ne rien y saisir de sensible. */
     data object InsecureHttpShown : BrowserNotice

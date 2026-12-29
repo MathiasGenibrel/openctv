@@ -73,7 +73,17 @@ fermer une popup ou faire défiler une page, **le produit a échoué**, quel que
 
 ### 3. Vie privée — non négociable
 - **Aucun SDK d'analytics, de crash reporting tiers, de publicité.** Aucune donnée ne sort de la TV
-  hormis les requêtes de navigation de l'utilisateur et le téléchargement des listes de filtres.
+  hormis les requêtes de navigation de l'utilisateur, le téléchargement des listes de filtres et les vérifications de
+  Safe Browsing ci-dessous.
+- **Safe Browsing** (activé si disponible) est la seule exception vers un tiers : le moteur vérifie les adresses visitées
+  auprès de Google pour bloquer hameçonnage et logiciels malveillants. L'app ne choisit ni ne voit ce qui est transmis (le
+  moteur et les services Google Play de la TV en décident). Exception assumée : la protection vaut son coût. L'écran
+  d'alerte ne propose jamais d'envoyer un rapport à Google (`onSafeBrowsingHit`).
+- **Limite connue : l'en-tête `X-Requested-With`.** Le moteur envoie le nom du paquet (`com.openctv.browser`) à tous les
+  sites et tiers, à chaque requête. Pour une app aussi rare, c'est un indice qui aide à relier les visites d'un site à
+  l'autre. Aucune API stable d'`androidx.webkit` 1.17.1 ne le retire : sa suppression, un temps prévue par Google, a été
+  annulée. Le remplacer par une valeur neutre (`Profile.addCustomHeader`) n'est pas fait : l'effet sur les requêtes entre
+  domaines (CORS) n'est pas mesuré. À revoir quand `Profile.addHeaderInterceptor`, expérimental, sera stable.
 - Pas de compte, pas de cloud. Les favoris restent sur l'appareil.
 - Toute nouvelle dépendance réseau ou tierce doit être justifiée sous cet angle.
 
@@ -100,7 +110,11 @@ Une WebView mal configurée est une faille. Par défaut :
 - Une page affichée par exception est signalée dans la barre d'outils (« Non sécurisé », « Certificat non vérifié »).
 - Contenu mixte bloqué (`MIXED_CONTENT_NEVER_ALLOW`), Safe Browsing activé si disponible.
 - Permissions demandées par les pages (caméra, micro, localisation) : refusées par défaut.
-- Seuls les schémas `http`/`https` sont chargés ; les autres (`intent:`, `market:`…) sont filtrés.
+- Seuls les schémas `http`/`https` sont chargés ; les autres (`intent:`, `market:`…) sont filtrés. Seule exception : un
+  **cadre** de la page peut afficher un contenu `blob:` ou `data:` fabriqué par la page (lecteur, aperçu), jamais la page
+  principale.
+- Un fichier (PDF, archive) ou un lien vers une autre application n'ouvre rien et ne télécharge rien : un message le dit.
+- **Service workers** : mêmes verrous (pas d'accès fichier ni contenu) et même bloqueur que les pages.
 
 ### 5. Performance sur un matériel de TV
 La TV cible a un SoC MediaTek modeste et peu de RAM.

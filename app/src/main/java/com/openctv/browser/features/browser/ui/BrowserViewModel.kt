@@ -16,6 +16,7 @@ import com.openctv.browser.core.security.SiteHost
 import com.openctv.browser.core.webview.LoadErrorCause
 import com.openctv.browser.core.webview.MediaCommand
 import com.openctv.browser.core.webview.NavigationDecision
+import com.openctv.browser.core.webview.RefusedContent
 import com.openctv.browser.core.webview.ScrollDirection
 import com.openctv.browser.core.webview.WebLoadError
 import com.openctv.browser.core.webview.WebNavigationPolicy
@@ -172,6 +173,14 @@ class BrowserViewModel(
 
     /** Adresse de la page en échec affichée par l'écran d'erreur (significative en [PageState.Error] seulement). */
     private var failedUrl: String = initialUrl
+
+    /**
+     * Adresse demandée ([load]) dont la page n'a pas encore commencé. [isPageBehind] : la WebView affiche toujours la page
+     * d'avant, à laquelle revenir si rien ne vient ([onContentRefused]).
+     */
+    private class PendingLoad(val isPageBehind: Boolean)
+
+    private var pendingLoad: PendingLoad? = null
 
     private val _webViewGeneration = MutableStateFlow(0)
 
@@ -747,6 +756,7 @@ class BrowserViewModel(
         get() = _pageState.value !is PageState.Error
 
     override fun onPageStarted(url: String) {
+        pendingLoad = null
         pageTextFocus.onPageInteraction()
         pageTitle = ""
         recordedUrl = null
@@ -827,11 +837,30 @@ class BrowserViewModel(
     }
 
     override fun onLoadError(error: WebLoadError) {
+        pendingLoad = null
         recordedUrl = null
         failedUrl = error.url ?: _pageUrl.value
         setWarningOptionsOpen(false)
         pageTextFocus.onPageCovered()
         _pageState.value = PageState.Error(siteLabelOf(failedUrl), error.cause, error.warning)
+    }
+
+    /**
+     * Fichier ou lien vers une autre application : la page affichée reste, un message bref l'explique. L'écran d'erreur ne
+     * sert que si aucune page n'est là pour revenir (adresse ouverte directement). Une page qui tente seule d'ouvrir une
+     * application, sans geste de l'utilisateur, ne dit rien.
+     */
+    override fun onContentRefused(content: RefusedContent, hasGesture: Boolean) {
+        val pending = pendingLoad
+        val isExpectedByUser = pending != null || hasGesture
+        if (!isPageDisplayed || !isExpectedByUser) return
+        pendingLoad = null
+        if (pending != null) {
+            val previousPage = committedUrl.takeIf { pending.isPageBehind }
+                ?: return onLoadError(WebLoadError(_pageUrl.value, content.errorCause))
+            showPreviousPage(previousPage)
+        }
+        showNotice(BrowserNotice.ContentRefused(content))
     }
 
     override fun onUnverifiedCertificateAccepted(url: String) {
@@ -854,6 +883,9 @@ class BrowserViewModel(
 
     /** Seul chemin vers `loadUrl` : `loadUrl` contourne `shouldOverrideUrlLoading`, la politique est appliquée ici. */
     private fun load(url: String) {
+        // Lu avant tout changement d'état ; une demande qui en remplace une autre garde la même page derrière elle.
+        val isPageBehind = isPageDisplayed || pageUnderError(committedUrl) != PageUnderError.None
+        val pending = pendingLoad ?: PendingLoad(isPageBehind)
         _pageUrl.value = url
         failedUrl = url
         setWarningOptionsOpen(false)
@@ -861,6 +893,7 @@ class BrowserViewModel(
         if (state is PageState.Error) pageTextFocus.onPageCovered()
         _pageState.value = state
         val isAllowed = state is PageState.Loading
+        pendingLoad = pending.takeIf { isAllowed }
         // WebView en cours de remplacement : c'est la neuve qui chargera la page ([onWebViewReady]).
         if (isAllowed && !isWebViewLost) _commands.trySend(BrowserCommand.Load(url))
     }
