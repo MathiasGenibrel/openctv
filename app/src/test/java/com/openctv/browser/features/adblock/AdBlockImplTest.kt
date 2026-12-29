@@ -25,7 +25,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -74,7 +79,10 @@ class AdBlockImplTest {
     @After
     fun stopApp() = appScopes.forEach { it.cancel() }
 
-    private fun TestScope.adBlock(cache: FilterListCache = this@AdBlockImplTest.cache): AdBlockImpl {
+    private fun TestScope.adBlock(
+        sitesStore: DisabledSitesStore = InMemorySitesStore(disabledSites),
+        cache: FilterListCache = this@AdBlockImplTest.cache,
+    ): AdBlockImpl {
         this@AdBlockImplTest.testScheduler = testScheduler
         val dispatcher = StandardTestDispatcher(testScheduler)
         val appScope = CoroutineScope(SupervisorJob() + dispatcher).also(appScopes::add)
@@ -82,7 +90,7 @@ class AdBlockImplTest {
             engine = engine,
             fetcher = fetcher,
             cache = cache,
-            sitesStore = InMemorySitesStore(disabledSites),
+            sitesStore = sitesStore,
             counter = counter,
             dispatchers = TestDispatcherProvider(dispatcher),
             scope = appScope,
@@ -267,6 +275,64 @@ class AdBlockImplTest {
         assertThat(isBlocked("https://ads.example.com/x", page = "https://arte.tv/")).isTrue()
         assertThat(adBlock.isEnabledForSite("arte.tv").first()).isTrue()
     }
+
+    /** Stockage qui prévient ses lecteurs avec retard, comme un disque occupé. */
+    private fun slowSitesStore() = object : DisabledSitesStore {
+        private val stored = MutableStateFlow(emptySet<String>())
+        override val sites = stored.onEach { delay(300) }
+        override suspend fun update(transform: (Set<String>) -> Set<String>) = stored.update(transform)
+    }
+
+    @Test
+    fun `Given a slow storage When the user turns the blocker off for a site Then a page reloaded right after is no longer blocked`() =
+        runTest {
+            cachedList("||ads.example.com^\n", age = Duration.ofDays(1))
+            val adBlock = adBlock(sitesStore = slowSitesStore())
+            adBlock.start()
+            advanceUntilIdle()
+
+            adBlock.setEnabledForSite("https://arte.tv/", isEnabled = false)
+
+            assertThat(isBlocked("https://ads.example.com/x", page = "https://arte.tv/")).isFalse()
+
+            adBlock.setEnabledForSite("https://arte.tv/", isEnabled = true)
+
+            assertThat(isBlocked("https://ads.example.com/x", page = "https://arte.tv/")).isTrue()
+        }
+
+    @Test
+    fun `Given a storage that can be written but no longer read When the user makes a choice Then the menu does not wait forever`() =
+        runTest {
+            val adBlock = adBlock(
+                sitesStore = object : DisabledSitesStore {
+                    override val sites = flow<Set<String>> { throw IOException("illisible") }
+                    override suspend fun update(transform: (Set<String>) -> Set<String>) = Unit
+                },
+            )
+            adBlock.start()
+
+            val result = adBlock.setEnabledForSite("arte.tv", isEnabled = false)
+            // La lecture serait retentée sans fin.
+            stopApp()
+
+            assertThat(result).isEqualTo(Resource.Success(Unit))
+            assertThat(currentTime).isAtMost(2_000)
+        }
+
+    @Test
+    fun `Given a whole domain disabled When the user turns the blocker on from one of its subdomains Then ads are blocked there again`() =
+        runTest {
+            cachedList("||ads.example.com^\n", age = Duration.ofDays(1))
+            disabledSites.stored.value = setOf("arte.tv", "france.tv")
+            val adBlock = adBlock()
+            adBlock.start()
+
+            adBlock.setEnabledForSite("https://www.arte.tv/fr/", isEnabled = true)
+            advanceUntilIdle()
+
+            assertThat(isBlocked("https://ads.example.com/x", page = "https://www.arte.tv/fr/")).isTrue()
+            assertThat(disabledSites.stored.value).containsExactly("france.tv")
+        }
 
     @Test
     fun `Given blocked requests on two sites When the counter is read Then each site has its own count`() = runTest {

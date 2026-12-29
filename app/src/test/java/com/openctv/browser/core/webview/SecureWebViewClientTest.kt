@@ -240,6 +240,33 @@ class SecureWebViewClientTest {
     }
 
     @Test
+    fun `Given a page whose title the engine does not announce again When it finishes Then the screen is told its title first`() {
+        every { webView.url } returns url
+        every { webView.title } returns "ARTE"
+
+        client.onPageStarted(webView, url, null)
+        client.onPageFinished(webView, url)
+
+        verifyOrder {
+            listener.onPageStarted(url)
+            listener.onTitleChanged("ARTE")
+            listener.onPageFinished(url)
+        }
+    }
+
+    @Test
+    fun `Given a page already replaced by the next one When its end is announced late Then it never takes the title of the next page`() {
+        client.onPageStarted(webView, url, null)
+        every { webView.url } returns "https://site-b.fr/"
+        every { webView.title } returns "Site B"
+
+        client.onPageCommitVisible(webView, url)
+        client.onPageFinished(webView, url)
+
+        verify(exactly = 0) { listener.onTitleChanged(any()) }
+    }
+
+    @Test
     fun `Given a page flagged by Safe Browsing When it is blocked Then the alert shows without offering a report to Google`() {
         val callback = mockk<SafeBrowsingResponse>(relaxed = true)
 
@@ -247,5 +274,56 @@ class SecureWebViewClientTest {
 
         verify(exactly = 1) { callback.showInterstitial(false) }
         confirmVerified(callback)
+    }
+
+    private val adUrl = "https://popads.example/land"
+
+    private fun showPageWithAds() {
+        client.onPageStarted(webView, url, null)
+        every { interceptor.refusesPopup(adUrl, url) } returns true
+    }
+
+    @Test
+    fun `Given a page on screen When a click opens an ad popup Then the page stays, the screen is told and no page is reported`() {
+        showPageWithAds()
+
+        val isRefused = client.shouldOverrideUrlLoading(webView, webRequest(adUrl, isMainFrame = true, hasGesture = true))
+        client.onPageFinished(webView, adUrl)
+
+        assertThat(isRefused).isTrue()
+        verify(exactly = 1) { listener.onAdPopupRefused(adUrl) }
+        verify(exactly = 0) { listener.onNavigationRequested(any(), any()) }
+        verify(exactly = 0) { listener.onPageFinished(any()) }
+    }
+
+    @Test
+    fun `Given an ad popup in http When a click opens it Then it is refused instead of showing the http warning`() {
+        val httpAd = "http://popads.example/land"
+        client.onPageStarted(webView, url, null)
+        every { interceptor.refusesPopup(httpAd, url) } returns true
+
+        assertThat(client.shouldOverrideUrlLoading(webView, webRequest(httpAd, isMainFrame = true, hasGesture = true))).isTrue()
+
+        verify(exactly = 0) { listener.onLoadError(any()) }
+    }
+
+    @Test
+    fun `Given a typed address or a favorite When it redirects to a listed site Then the page opens`() {
+        showPageWithAds()
+
+        val isRefused = client.shouldOverrideUrlLoading(webView, webRequest(adUrl, isMainFrame = true, isRedirect = true))
+
+        assertThat(isRefused).isFalse()
+        verify(exactly = 0) { listener.onAdPopupRefused(any()) }
+    }
+
+    @Test
+    fun `Given no page yet or a frame of the page When a listed site is requested Then the popup rules are not asked`() {
+        client.shouldOverrideUrlLoading(webView, webRequest(adUrl, isMainFrame = true))
+        showPageWithAds()
+        client.shouldOverrideUrlLoading(webView, webRequest(adUrl, isMainFrame = false))
+
+        verify(exactly = 0) { interceptor.refusesPopup(any(), any()) }
+        verify(exactly = 0) { listener.onAdPopupRefused(any()) }
     }
 }

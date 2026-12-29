@@ -50,11 +50,11 @@ internal fun FavoriteMenu(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = favorite.domain,
+            text = favorite.detail,
             style = MaterialTheme.typography.bodyMedium,
             color = OpenCtvColors.OnSurfaceVariant,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            overflow = TextOverflow.StartEllipsis,
         )
         OpenCtvButton(onClick = onOpen, modifier = Modifier.focusRequester(openFocus)) {
             Text(stringResource(R.string.home_favorite_open))

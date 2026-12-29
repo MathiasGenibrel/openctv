@@ -126,6 +126,18 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   `BrowserViewModel.onContentRefused` garde ou rend la page affichée avec un message bref ; l'écran d'erreur ne sert que
   s'il n'y a aucune page où revenir. Une page qui tente seule d'ouvrir une application (sans geste) ne dit rien. Le moteur
   annonce toujours une redirection sans geste : `SecureWebViewClient` retient celui du lien cliqué au départ.
+- **Pop-ups publicitaires** : la WebView n'a qu'une fenêtre (`setSupportMultipleWindows(false)`), un `window.open` remplace donc la
+  page. `SecureWebViewClient` refuse la navigation de la page principale vers un **autre site** listé par une règle
+  `||domaine^$popup` d'EasyList (2 535 règles et 28 exceptions fin 2026), si le bloqueur est actif pour le site de la page, avec un
+  message bref. Index séparé : **jamais les règles de requêtes pour une page principale**, elles bloqueraient des liens voulus.
+  Passent encore :
+  - adresse saisie, favori, historique, et toute redirection : un pop-up qui transite par un domaine non listé s'ouvre ;
+  - formulaire POST, que le moteur n'annonce pas ;
+  - domaine absent de la liste, règles à chemin ou à joker (`/ads?$popup`), non lues.
+
+  Refusé en trop : le moteur ne distingue pas un pop-up d'un lien ordinaire, donc un lien voulu vers un de ces domaines l'est aussi, et
+  les exceptions à chemin ne sont pas lues (`ad.doubleclick.net/ddm/…`). L'utilisateur ouvre l'adresse par la barre, ou coupe le
+  bloqueur pour le site.
 - **SSL** : `onReceivedSslError` annule (`cancel()`) par défaut. `proceed()` seulement si `SslErrorPolicy.shouldProceed`
   le décide : erreur de la **page principale**, et exception (`SiteException.Certificate`) accordée par l'utilisateur
   pour **cet hôte exact + cette empreinte SHA-256**. Jamais pour une sous-ressource, jamais sans empreinte lisible.
@@ -205,7 +217,9 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
     navigation attend déjà (100 % en retard de la précédente) ;
   - `shouldOverrideUrlLoading` (`onNavigationRequested`) annonce liens et redirections, pas `loadUrl`, l'historique, un
     rechargement ni un formulaire POST : ceux-là se voient à la progression. Un `pushState` annonce lui aussi 10 % puis 100 %
-    aussitôt, d'où les 300 ms d'attente avant de l'afficher.
+    aussitôt, d'où les 300 ms d'attente avant de l'afficher ;
+  - **un titre n'est annoncé que s'il change** : rien après Actualiser, ni après Précédent vers une page de même titre.
+    `SecureWebViewClient` le relit donc au premier rendu et à la fin de la page (nom du favori, historique).
 
   Retour pendant l'attente arrête la navigation (`BackAction.CancelLoading`), sauf si elle vient elle-même de Retour : il recule
   encore.

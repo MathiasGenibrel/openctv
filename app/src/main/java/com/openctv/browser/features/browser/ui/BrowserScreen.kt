@@ -269,6 +269,11 @@ private fun noticeText(notice: BrowserNotice): String = when (notice) {
         RefusedContent.File -> stringResource(R.string.browser_notice_file_refused)
         RefusedContent.Link -> stringResource(R.string.browser_notice_link_refused)
     }
+    is BrowserNotice.AdPopupRefused -> stringResource(R.string.browser_notice_ad_popup_refused, notice.site)
+    is BrowserNotice.AdBlockChanged -> {
+        val text = if (notice.isEnabled) R.string.browser_notice_adblock_on else R.string.browser_notice_adblock_off
+        stringResource(text, notice.site)
+    }
     BrowserNotice.InsecureHttpShown -> stringResource(R.string.security_notice_http_shown)
     BrowserNotice.UnverifiedCertificateShown -> stringResource(R.string.security_notice_certificate_shown)
     BrowserNotice.SecurityExceptionNotSaved -> stringResource(R.string.security_notice_not_saved)

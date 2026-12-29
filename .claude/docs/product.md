@@ -43,9 +43,9 @@ Conséquences à garder en tête :
 | **Page de démarrage** | Configurable : **Écran d'accueil OpenCTV** (défaut) / Reprendre la dernière page / Un site précis. |
 | **Écran Réglages** | Ouvert depuis l'engrenage de l'accueil : page de démarrage, moteur de recherche, masquage automatique de l'interface. Entièrement utilisable au D-pad. |
 | **Masquage auto du HUD** | L'interface (barre d'adresse, menus) se masque après 3 / 5 / 10 s ou Jamais (**5 s par défaut**). Le premier appui sur la télécommande ne fait que réafficher le HUD, sans déclencher d'action. |
-| **Favoris** | Ajouter / retirer / ouvrir, persistés localement. |
+| **Favoris** | Ajouter / retirer / ouvrir, persistés localement. Nommés d'après le titre de la page ; ouvrent exactement l'adresse enregistrée. |
 | **Curseur virtuel** | Pointeur à l'écran déplacé par le D-pad, OK = clic, défilement quand le pointeur touche un bord. **C'est le cœur du produit** (voir enjeux). |
-| **Bloqueur de pubs** | Filtrage des requêtes à partir de listes type EasyList, via `WebViewClient.shouldInterceptRequest`. Activable/désactivable par site. **Bandeaux de cookies** (réglage, activé par défaut) : liste « EasyList Cookie » (scripts des plateformes de consentement bloqués, donc « refus par défaut », + bandeaux restants masqués par une feuille de style). |
+| **Bloqueur de pubs** | Filtrage des requêtes à partir de listes type EasyList, via `WebViewClient.shouldInterceptRequest`. Activable/désactivable par site : la page ouverte est rechargée. **Pop-ups publicitaires** refusés, ils remplaceraient la page (ce qui passe encore : `conventions.md`). **Bandeaux de cookies** (réglage, activé par défaut) : liste « EasyList Cookie » (scripts des plateformes de consentement bloqués, donc « refus par défaut », + bandeaux restants masqués par une feuille de style). |
 
 **Hors MVP** (ne pas implémenter sans tâche dédiée) : onglets multiples, historique synchronisé,
 comptes, saisie vocale, navigation « de lien en lien », téléchargements, mode privé, publication

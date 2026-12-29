@@ -44,7 +44,10 @@ interface AdBlockContract {
     /** `true` tant que le blocage n'est pas désactivé pour [site] (l'interrupteur global est dans les Réglages). */
     fun isEnabledForSite(site: String): Flow<Boolean>
 
-    /** Persiste le choix, puis le moteur le reprend ; `Resource.Error` si le stockage échoue. */
+    /**
+     * Persiste le choix et attend que le moteur l'applique (2 s au plus) : la page peut être rechargée au retour.
+     * `Resource.Error` si le stockage échoue.
+     */
     suspend fun setEnabledForSite(site: String, isEnabled: Boolean): Resource<Unit>
 
     /** Requêtes bloquées pour [site] depuis le lancement de l'application (en mémoire). */

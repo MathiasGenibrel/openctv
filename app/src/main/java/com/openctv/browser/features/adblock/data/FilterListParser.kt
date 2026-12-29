@@ -9,7 +9,8 @@ import java.util.Locale
  * Parse une liste au format EasyList / Adblock Plus, orientée filtrage réseau.
  *
  * Supporté : `||domaine^` (et `||domaine`), exceptions `@@||domaine^`, options
- * `third-party`/`3p`, `~third-party`/`~3p`, `domain=a.com|~b.com`, `important`.
+ * `third-party`/`3p`, `~third-party`/`~3p`, `domain=a.com|~b.com`, `important`, `popup` (règle à part, cf.
+ * [NetworkRule.isPopup] ; `document,popup` compris).
  *
  * Ignoré (sans erreur) : commentaires (`!`, en-tête `[Adblock`), règles cosmétiques
  * (`##`, `#@#`, `#?#`, `#$#`), règles à chemin (`||d.com/path`), motifs génériques ou regex,
@@ -56,6 +57,7 @@ object FilterListParser {
             firstPartyOnly = options.firstPartyOnly,
             includePageDomains = options.include,
             excludePageDomains = options.exclude,
+            isPopup = options.isPopup,
         )
     }
 
@@ -71,6 +73,7 @@ object FilterListParser {
         val firstPartyOnly: Boolean = false,
         val include: Set<String> = emptySet(),
         val exclude: Set<String> = emptySet(),
+        val isPopup: Boolean = false,
     )
 
     private val noOptions = Options()
@@ -80,6 +83,8 @@ object FilterListParser {
         if (text.isEmpty()) return noOptions
         var thirdPartyOnly = false
         var firstPartyOnly = false
+        var isPopup = false
+        var isDocument = false
         // Créés au premier domaine seulement : presque aucune règle à option n'en a.
         var include: MutableSet<String>? = null
         var exclude: MutableSet<String>? = null
@@ -88,6 +93,8 @@ object FilterListParser {
             when {
                 name == "third-party" || name == "3p" -> thirdPartyOnly = true
                 name == "~third-party" || name == "~3p" -> firstPartyOnly = true
+                name == "popup" -> isPopup = true
+                name == "document" -> isDocument = true
                 name in acceptedFlagOptions -> Unit
                 name.startsWith("domain=") -> {
                     for (entry in name.removePrefix("domain=").split('|')) {
@@ -102,6 +109,8 @@ object FilterListParser {
                 else -> return null
             }
         }
-        return Options(thirdPartyOnly, firstPartyOnly, include.orEmpty(), exclude.orEmpty())
+        // `document` seul vise toute page, même demandée par l'utilisateur : non supporté.
+        if (isDocument && !isPopup) return null
+        return Options(thirdPartyOnly, firstPartyOnly, include.orEmpty(), exclude.orEmpty(), isPopup)
     }
 }

@@ -64,4 +64,38 @@ class BookmarkUrlTest {
         assertThat(BookmarkUrl.key("http://gitlab-dashboard.tools.internal/"))
             .isEqualTo("gitlab-dashboard.tools.internal")
     }
+
+    @Test
+    fun `Given two routes of one app behind a hash When compared Then they are two favorites`() {
+        val films = BookmarkUrl.key("https://nas.maison:8096/web/index.html#/films")
+
+        assertThat(films).isNotEqualTo(BookmarkUrl.key("https://nas.maison:8096/web/index.html#/series"))
+        assertThat(films).isNotEqualTo(BookmarkUrl.key("https://nas.maison:8096/web/index.html"))
+        assertThat(BookmarkUrl.key("https://nas.maison/#!/films")).isNotEqualTo(BookmarkUrl.key("https://nas.maison/#!/series"))
+        assertThat(films).isEqualTo(BookmarkUrl.key("http://NAS.maison:8096/web/index.html#/films/"))
+    }
+
+    @Test
+    fun `Given an anchor or the entry of an app When compared Then the page stays the same favorite`() {
+        val keys = listOf("https://nas.maison", "https://nas.maison/#top", "https://nas.maison/#/", "https://nas.maison/#!/")
+            .map(BookmarkUrl::key).toSet()
+
+        assertThat(keys).containsExactly("nas.maison")
+    }
+
+    @Test
+    fun `Given a page title When naming the favorite Then the title is used and the site only replaces a missing one`() {
+        val url = "https://www.arte.tv/fr/videos/"
+
+        assertThat(BookmarkUrl.titleOf(url, " Arte - Programmes ")).isEqualTo("Arte - Programmes")
+        assertThat(BookmarkUrl.titleOf(url, "")).isEqualTo("arte.tv")
+        // Page sans titre : le moteur donne son adresse.
+        assertThat(BookmarkUrl.titleOf(url, "https://www.arte.tv/fr/videos/")).isEqualTo("arte.tv")
+        assertThat(BookmarkUrl.titleOf(url, "arte.tv/fr/videos")).isEqualTo("arte.tv")
+    }
+
+    @Test
+    fun `Given an address typed with capitals When naming the site Then it reads like the same site typed without`() {
+        assertThat(BookmarkUrl.siteName("https://WWW.Arte.tv/Fr")).isEqualTo("arte.tv")
+    }
 }

@@ -121,6 +121,23 @@ class AdBlockInterceptorTest {
         assertThat(response).isNull()
     }
 
+    @Test
+    fun `Given an ad popup When the page leads to it Then it is refused and counted for the site`() {
+        engine.updateFilters(FilterListParser.parse("||popads.example^\$popup"))
+
+        assertThat(interceptor.refusesPopup("https://popads.example/land", page)).isTrue()
+        assertThat(blockedOn(page)).isEqualTo(1)
+    }
+
+    @Test
+    fun `Given the global ad blocker is off When a page leads to an ad popup Then it opens`() {
+        engine.updateFilters(FilterListParser.parse("||popads.example^\$popup"))
+        settingsState.value = Resource.Success(Settings(isAdBlockEnabled = false))
+
+        assertThat(interceptor.refusesPopup("https://popads.example/land", page)).isFalse()
+        assertThat(blockedOn(page)).isEqualTo(0)
+    }
+
     /** Nombre lu par le menu de la page. */
     private fun blockedOn(site: String): Int = runBlocking { counter.observe(site).first() }
 }

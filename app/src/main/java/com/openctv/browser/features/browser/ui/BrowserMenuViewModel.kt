@@ -11,7 +11,6 @@ import com.openctv.browser.features.bookmarks.domain.BookmarksContract
 import com.openctv.browser.features.browser.domain.AdBlockStatus
 import com.openctv.browser.features.browser.domain.BrowserMenuPanel
 import com.openctv.browser.features.browser.domain.BrowserMenuState
-import com.openctv.browser.features.browser.domain.MenuWriteFailure
 import com.openctv.browser.features.browser.domain.adBlockStatusOf
 import com.openctv.browser.features.browser.domain.siteLabelOf
 import com.openctv.browser.features.settings.domain.SettingsContract
@@ -30,14 +29,17 @@ import kotlinx.coroutines.launch
 /**
  * Menu du navigateur pour la page [pageUrl] : bloqueur du site, favori, zoom et mode de navigation de la page. Accueil et Historique sont des
  * ordres du navigateur (`BrowserViewModel`), pas d'ici ; le moteur de recherche et la vitesse du curseur sont dans Réglages.
- * Un échec d'écriture est remonté par [onWriteFailed] ; l'affichage reste sur la valeur réellement stockée.
+ * L'affichage reste sur la valeur réellement stockée ; le navigateur dit le résultat d'une écriture.
  */
 class BrowserMenuViewModel(
     private val pageUrl: StateFlow<String>,
     private val settings: SettingsContract,
     private val adBlock: AdBlockContract,
     private val bookmarks: BookmarksContract,
-    private val onWriteFailed: (MenuWriteFailure) -> Unit,
+    /** Choix du bloqueur pour le site, écrit ou non : le navigateur recharge la page, ferme le menu et le dit. */
+    private val onAdBlockToggled: (isEnabled: Boolean, result: Resource<Unit>) -> Unit,
+    /** « Favoris » : la même bascule que l'étoile de la barre. */
+    private val onBookmarkToggled: () -> Unit,
     /** Zoom appliqué à la page (porté par le navigateur, qui le mémorise et l'applique à la WebView). */
     private val pageZoom: StateFlow<PageZoom> = MutableStateFlow(PageZoom.Default),
     /** Niveau choisi pour le site : le navigateur ferme le menu, l'applique et le mémorise. */
@@ -94,19 +96,10 @@ class BrowserMenuViewModel(
         if (isGloballyDisabled) return
         val shouldEnable = !state.value.isAdBlockActive
         val url = pageUrl.value
-        viewModelScope.launch {
-            if (adBlock.setEnabledForSite(url, shouldEnable) is Resource.Error) onWriteFailed(MenuWriteFailure.AdBlock)
-        }
+        viewModelScope.launch { onAdBlockToggled(shouldEnable, adBlock.setEnabledForSite(url, shouldEnable)) }
     }
 
-    fun toggleBookmark() {
-        val url = pageUrl.value
-        val isAlreadyBookmarked = state.value.isBookmarked
-        viewModelScope.launch {
-            val result = if (isAlreadyBookmarked) bookmarks.remove(url) else bookmarks.add(url, siteLabelOf(url))
-            if (result is Resource.Error) onWriteFailed(MenuWriteFailure.Bookmark)
-        }
-    }
+    fun toggleBookmark() = onBookmarkToggled()
 
     fun openPanel(panel: BrowserMenuPanel) {
         openPanel.value = panel

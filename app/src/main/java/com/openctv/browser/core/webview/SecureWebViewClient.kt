@@ -24,7 +24,8 @@ import java.io.ByteArrayInputStream
  *   l'utilisateur pour cet hôte et cette empreinte de certificat ([SslErrorPolicy.shouldProceed]) ;
  * - page affichée par un `proceed()` retenu par le moteur : badge maintenu, ou rechargement si l'exception a été retirée.
  *
- * Fichier à télécharger ou lien vers une autre application : rien n'est lancé, l'écran le dit ([RefusedContent]).
+ * Fichier à télécharger ou lien vers une autre application : rien n'est lancé, l'écran le dit ([RefusedContent]). Pop-up
+ * publicitaire : la page n'a qu'une fenêtre et serait remplacée, il est donc refusé ([isAdPopup]).
  *
  * Masquage des bandeaux de cookies (seconde exception à l'interdiction d'`evaluateJavascript`, cf. [CosmeticStyleScript]) :
  * décidé par [CosmeticStyleGate], évalué au premier rendu de la page (`onPageCommitVisible`, sinon `onPageFinished`).
@@ -63,12 +64,27 @@ class SecureWebViewClient(
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val requestUrl = request.url.toString()
+        if (isAdPopup(requestUrl, request)) {
+            refusedUrl = requestUrl
+            listener.onAdPopupRefused(requestUrl)
+            return true
+        }
         return when (val decision = guard.navigationOf(requestUrl, request.isForMainFrame)) {
             // Seule une navigation réellement suivie (lien, redirection) devient le cadre principal attendu.
             NavigationDecision.Allow -> false.also { if (request.isForMainFrame) onNavigationFollowed(requestUrl, request) }
             NavigationDecision.Refuse -> true.also { if (request.isForMainFrame) onLinkRefused(requestUrl, isFromClick(request)) }
             is NavigationDecision.WarnHttp -> true.also { warnInsecureHttp(decision.warningFor(requestUrl)) }
         }
+    }
+
+    /**
+     * Lien ou `window.open` de la page affichée vers la publicité d'un autre site ([RequestInterceptor.refusesPopup]).
+     * Une redirection n'est jamais jugée : elle peut venir d'une adresse saisie ou d'un favori.
+     */
+    private fun isAdPopup(url: String, request: WebResourceRequest): Boolean {
+        val pageUrl = requestPage.shownUrl ?: return false
+        val isLeavingPage = request.isForMainFrame && !request.isRedirect
+        return isLeavingPage && requestInterceptor.refusesPopup(url, pageUrl)
     }
 
     private fun onNavigationFollowed(url: String, request: WebResourceRequest) {
@@ -142,6 +158,7 @@ class SecureWebViewClient(
 
     override fun onPageCommitVisible(view: WebView, url: String) {
         if (isRendererGone) return
+        reportTitle(view, url)
         listener.onPageCommitVisible(url)
         applyStyle(view, url)
     }
@@ -149,11 +166,21 @@ class SecureWebViewClient(
     override fun onPageFinished(view: WebView, url: String) {
         if (isRendererGone) return
         if (url == refusedUrl) return
+        reportTitle(view, url)
         listener.onPageFinished(url)
         applyStyle(view, url)
         // Le certificat de la page n'est pas forcément connu dès onPageStarted : seconde vérification.
         val check = guard.checkShownPage(url) { CertificateDetails.of(view.certificate).fingerprint }
         onCertificateCheck(view, url, check)
+    }
+
+    /**
+     * Le moteur n'annonce un titre que s'il change (`onReceivedTitle`) : rien après Actualiser, ni après Précédent vers une
+     * page de même titre. Il est donc relu, si la vue montre encore [url] et pas déjà la page suivante.
+     */
+    private fun reportTitle(view: WebView, url: String) {
+        val isStillShown = view.url == url
+        if (isStillShown) view.title?.let(listener::onTitleChanged)
     }
 
     private fun applyStyle(view: WebView, url: String) {

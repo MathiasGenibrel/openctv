@@ -52,16 +52,31 @@ class DefaultAdBlockEngine : AdBlockEngine {
         val isPageDisabled = pageHost != null && HostUtils.isCoveredBy(pageHost, disabledSites)
         if (isPageDisabled) return false
 
-        return isBlockedBy(main, requestHost, pageHost) || isBlockedBy(cookie, requestHost, pageHost)
+        return isBlockedBy(main, requestHost, pageHost, CompiledFilters::rulesFor) ||
+            isBlockedBy(cookie, requestHost, pageHost, CompiledFilters::rulesFor)
     }
 
-    /** Chaque liste décide seule : l'exception d'une liste ne lève pas le blocage d'une autre. */
-    private fun isBlockedBy(list: CompiledFilters, requestHost: String, pageHost: String?): Boolean {
+    override fun shouldBlockPopup(targetUrl: String, pageUrl: String): Boolean {
+        val targetHost = HostUtils.hostOf(targetUrl) ?: return false
+        val pageHost = HostUtils.hostOf(pageUrl) ?: return false
+        val isOtherSite = HostUtils.isThirdParty(targetHost, pageHost)
+        val isPageDisabled = HostUtils.isCoveredBy(pageHost, disabledSites)
+        if (!isOtherSite || isPageDisabled) return false
+        return isBlockedBy(filters, targetHost, pageHost, CompiledFilters::popupRulesFor)
+    }
+
+    /** Chaque liste décide seule : l'exception d'une liste ne lève pas le blocage d'une autre. [index] : requêtes ou pop-ups. */
+    private inline fun isBlockedBy(
+        list: CompiledFilters,
+        requestHost: String,
+        pageHost: String?,
+        index: (CompiledFilters, String) -> List<NetworkRule>?,
+    ): Boolean {
         if (list.isEmpty) return false
         var blocked = false
         var excepted = false
         HostUtils.forEachSuffix(requestHost) { suffix ->
-            list.rulesFor(suffix)?.forEach { rule ->
+            index(list, suffix)?.forEach { rule ->
                 if (rule.appliesTo(requestHost, pageHost)) {
                     if (rule.isException) excepted = true else blocked = true
                 }

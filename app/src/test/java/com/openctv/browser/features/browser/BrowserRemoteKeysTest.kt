@@ -280,7 +280,7 @@ class BrowserRemoteKeysTest {
             skipItems(1)
             viewModel.onRemoteAction(RemoteAction.OpenFavorite(2), isRepeat = false)
 
-            assertThat(awaitItem()).isEqualTo(BrowserCommand.Load("https://two.example"))
+            assertThat(awaitItem()).isEqualTo(BrowserCommand.Load("https://two.example/"))
             assertThat(viewModel.layers.value.isInterfaceMode).isFalse()
         }
     }

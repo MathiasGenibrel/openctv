@@ -84,7 +84,9 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
   clavier) **focalisée à l'ouverture**, section « Favoris » + badge du nombre, grille 4 colonnes de tuiles
   204 × 96 dp (fond `surfaceContainer`, monogramme 56 dp coloré en container primary/secondary/tertiary,
   nom titleMedium, domaine bodySmall `onSurfaceVariant`), tuile « Ajouter » en pointillés `outlineVariant`
-  avec FAB secondaryContainer, aide télécommande (D-pad / OK / Retour) en bas.
+  avec FAB secondaryContainer, aide télécommande (D-pad / OK / Retour) en bas. Nom = titre de la page, sur une ligne, coupé par une
+  ellipse. Le domaine laisse place à la page (« /@arte », « :8080 ») quand un autre favori a le même domaine, ou quand le nom est
+  déjà ce domaine ; trop long, il est coupé **au début**.
   États : **Focus favori** `6-3846`, **Empty** `6-3962` (illustration soft burst `tertiaryContainer`,
   « Aucun favori pour l'instant », Extended FAB `primary` « Ajouter un favori » focalisé).
 - **Réglages** `6-5651` : colonne gauche (bouton retour tonal, displaySmall « Réglages », texte « Tout reste
@@ -93,7 +95,7 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
   curseur | Bloqueur de pubs (switch) · Listes de filtres. Chaque item : icône, libellé + valeur, chevron.
 - **Réglages / Page de démarrage** `6-5821` : panneau latéral droit 380 dp (`surfaceContainerHigh`,
   Extra-large), radios : Écran d'accueil OpenCTV (Par défaut) · Reprendre la dernière page · Un site
-  précis (valeur) ; puces « Depuis vos favoris ».
+  précis (valeur) ; puces « Depuis vos favoris » (titre sur une ligne, ellipse).
 - **Navigation / Mode interface** `6-2872` : toolbar flottante **Vibrant** (`primaryContainer`, Full) en
   haut : Précédent, Suivant, Actualiser, champ d'adresse (`surfaceContainer`, Full, cadenas + domaine,
   « OK pour modifier ») focalisé, Favori, Menu ; snackbar d'aide en bas. Hôte trop long : coupé **au début**
@@ -130,6 +132,7 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
   380 dp listant hôte, type (HTTP / certificat + empreinte abrégée) ; OK retire l'exception (le focus passe à la
   ligne suivante, au bouton Fermer s'il n'en reste plus) ; icône de tête `no_encryption` `tertiary` (HTTP) ou
   `gpp_bad` `error` (certificat), icône de fin `delete` ; Retour : panneau → Réglages.
+- **Pop-up publicitaire refusé** : la page reste telle quelle, snackbar « Page publicitaire bloquée : <site> ».
 - **Navigation / Plein écran** `6-6283` : page seule (HUD masqué) — note `6-6294`.
 - **Menu navigateur** `94:2416` (remplace `6-3518`) : panneau latéral droit, scrim, groupes **Vibrant**
   (`tertiaryContainer`, Large 16) : [Bloqueur de pubs (switch, « 12 requêtes bloquées sur ce site »), Ajouter aux
@@ -141,7 +144,9 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
   4 + 64 (Bloqueur, deux lignes) + 2 + 64 (Favoris, deux lignes) + 2 + 48 (Zoom, valeur en fin de ligne) + 2 + 48
   (Navigation) + 4 = 238 ; 8 d'écart ; groupe 2 = 4 + 48 + 2 + 48 + 4 = 106 ; marge de colonne 8 (anneau de focus) ;
   aide 20 ⇒ 436 dp. Compteur du bloqueur raccourci pour tenir sur une ligne à côté de l'interrupteur : « 12 bloquées sur
-  ce site » (0 et 1 au singulier). Navigation : OK bascule le mode pour le site ouvert (mémorisé), le menu se ferme, snackbar
+  ce site » (0 et 1 au singulier). Bloqueur : OK le coupe ou le remet pour le site, le menu se ferme et la page se recharge,
+  snackbar « Bloqueur désactivé pour <site> · page actualisée » / « Bloqueur activé pour <site> · page actualisée ».
+  Navigation : OK bascule le mode pour le site ouvert (mémorisé), le menu se ferme, snackbar
   « Navigation par éléments pour <hôte> » / « Navigation au curseur pour <hôte> ».
 - **Menu / Moteur de recherche** `6-5331` : radios DuckDuckGo (Par défaut), Google, Bing, Qwant (Sans
   pistage), Ecosia, Brave Search (Sans pistage).
