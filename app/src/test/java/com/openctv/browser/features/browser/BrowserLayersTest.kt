@@ -160,7 +160,7 @@ class BrowserLayersTest {
     }
 
     @Test
-    fun `Given the interface mode or an overlay or an error or a fullscreen video Then the cursor is hidden`() {
+    fun `Given the interface mode or an overlay or an error or a fullscreen video When the page is shown Then the cursor is hidden`() {
         val loaded = PageState.Loaded("arte.tv")
         val hidden = listOf(
             browserHudOf(BrowserLayers(mode = BrowserMode.Interface), loaded, true),

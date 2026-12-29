@@ -27,9 +27,3 @@ enum class SiteDataErasure {
     /** Moteur trop ancien : les service workers et leur Cache Storage, qu'aucune autre API n'efface, sont restés. */
     ServiceWorkersKept,
 }
-
-/** Sans moteur (tests, écrans sans WebView) : rien à effacer. */
-object NoWebData : WebDataContract {
-    override suspend fun clearSiteData(): Resource<SiteDataErasure> = Resource.Success(SiteDataErasure.Complete)
-    override suspend fun clearCache(): Resource<Unit> = Resource.Success(Unit)
-}

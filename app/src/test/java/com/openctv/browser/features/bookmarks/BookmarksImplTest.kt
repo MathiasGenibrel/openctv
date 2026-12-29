@@ -85,9 +85,12 @@ class BookmarksImplTest {
     @Test
     fun `Given arte tv is bookmarked When the user removes it Then the normalized url is deleted`() =
         runTest {
+            coEvery { dao.getAll() } returns listOf(BookmarkEntity("https://arte.tv", "Arte", now))
+
             val result = repository().remove("https://Arte.tv/")
 
             assertThat(result).isEqualTo(Resource.Success(Unit))
+            coVerify(exactly = 1) { dao.delete(any()) }
             coVerify { dao.delete("https://arte.tv") }
         }
 

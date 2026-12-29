@@ -24,11 +24,6 @@ class BlockedRequestCounter {
         ticks.update { it + 1 }
     }
 
-    fun countOf(site: String): Int {
-        val key = HostUtils.siteKeyOf(site) ?: return 0
-        return counts[key]?.get() ?: 0
-    }
-
     /** Clé normalisée une fois par abonnement : chaque tick ne coûte qu'une lecture de table. */
     fun observe(site: String): Flow<Int> {
         val key = HostUtils.siteKeyOf(site) ?: return flowOf(0)

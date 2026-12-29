@@ -12,6 +12,8 @@ import com.openctv.browser.features.settings.domain.SettingsContract
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 /** Requêtes relayées par le service worker d'un site : mêmes règles que celles de ses pages. */
@@ -33,7 +35,7 @@ class SecureServiceWorkerClientTest {
         val response = client.shouldInterceptRequest(webRequest(ad, referer = "https://news.example.org/sw.js"))
 
         assertThat(response).isSameInstanceAs(blocked)
-        assertThat(counter.countOf(news)).isEqualTo(1)
+        assertThat(blockedOn(news)).isEqualTo(1)
     }
 
     @Test
@@ -43,7 +45,7 @@ class SecureServiceWorkerClientTest {
         assertThat(client.shouldInterceptRequest(webRequest(ad, referer = "https://news.example.org/sw.js"))).isNull()
         assertThat(client.shouldInterceptRequest(webRequest(ad, referer = "https://player.example.net/sw.js"))).isNull()
         assertThat(client.shouldInterceptRequest(webRequest(ad))).isNull()
-        assertThat(counter.countOf(news)).isEqualTo(0)
+        assertThat(blockedOn(news)).isEqualTo(0)
     }
 
     @Test
@@ -65,7 +67,7 @@ class SecureServiceWorkerClientTest {
     @Test
     fun `Given a worker that hides its address When it relays an ad Then the page on screen decides`() {
         assertThat(client.shouldInterceptRequest(webRequest(ad))).isSameInstanceAs(blocked)
-        assertThat(counter.countOf(news)).isEqualTo(1)
+        assertThat(blockedOn(news)).isEqualTo(1)
     }
 
     @Test
@@ -74,4 +76,7 @@ class SecureServiceWorkerClientTest {
 
         assertThat(response).isNull()
     }
+
+    /** Nombre lu par le menu de la page. */
+    private fun blockedOn(site: String): Int = runBlocking { counter.observe(site).first() }
 }
