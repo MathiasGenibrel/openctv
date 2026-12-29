@@ -76,7 +76,7 @@ Le brief produit (`.claude/docs/product.md`) donne le pourquoi de chaque brique.
 | `core/database/` | Base Room de l'app ; schémas versionnés dans `app/schemas/` (`exportSchema`), migrations dans `Migrations.kt` (`AllMigrations`, jamais destructives), vérifiées contre ces schémas par `MigrationSchemaTest` : toute nouvelle version de la base ajoute sa migration et commite son schéma |
 | `core/network/` | Client OkHttp (listes de filtres uniquement), HTTPS seulement |
 | `features/home/` | Écran d'accueil : grille de favoris, champ de recherche |
-| `features/browser/` | Écran de navigation : WebView, barre d'outils, menu, plein écran vidéo, erreurs et avertissements de sécurité, touche Retour (`BrowserLayers`). La saisie d'adresse vient de `features/search` |
+| `features/browser/` | Écran de navigation : WebView, barre d'outils, menu, plein écran vidéo, erreurs et avertissements de sécurité, touche Retour (`BrowserLayers`). `PageSession` (`domain/`) : la page ouverte et sa navigation ; `BrowserViewModel` : le reste (« Points d'attention »). La saisie d'adresse vient de `features/search` |
 | `features/cursor/` | Curseur virtuel : état (position, vitesse, accélération), conversion OK → clic, défilement aux bords. Logique pure testable, indépendante de la WebView. |
 | `features/search/` | Saisie d'adresse/recherche : résolution saisie → URL (`WebAddress`, `core/security`) ou recherche (`InputResolver`), suggestions locales (favoris + recherches récentes, DataStore), écran de saisie. Une adresse illisible qui peut contenir des identifiants est refusée (`ResolvedInput.Invalid`), jamais envoyée au moteur ni mémorisée |
 | `features/bookmarks/` | Favoris : stockage Room, ajout/retrait. L'adresse est stockée et ouverte telle quelle (fragment et `/` final compris), sans ses identifiants éventuels (`utilisateur:motdepasse@`) ; `BookmarkUrl.key` ne sert qu'à comparer : `www.`, `http`/`https`, `/` final et ancre ignorés, mais une route d'application (`#/films`, `#!/films`) est une autre page. Une seule bascule, `BrowserViewModel.toggleBookmark`, pour la barre et le menu |
@@ -87,6 +87,13 @@ Le brief produit (`.claude/docs/product.md`) donne le pourquoi de chaque brique.
 Points d'attention :
 - `features/browser` consomme le curseur et le bloqueur via leurs contrats exposés dans `core/` ou
   leur `domain/`, jamais en important leurs classes `ui/` ou `data/`.
+- `BrowserViewModel` est ce que voit l'écran : il aiguille les touches, tient les surcouches, le HUD, la barre et les choix par
+  site (favori, zoom, mode). `PageSession` (Kotlin pur) tient la page : adresse, état, historique, navigation en attente, page en
+  échec, certificats, moteur mort, visites. Une règle sur ce que le moteur annonce va dans `PageSession` ; une règle sur une touche
+  ou une couche, dans le ViewModel. Tout cet état reste dans une classe : chaque événement du moteur se lit avec le reste.
+  `PageSession` ne connaît pas le ViewModel, qui lui donne la file des ordres (`send` → `BrowserCommand`), les messages brefs
+  (`TimedMessage`), les questions de la page (`PageQuestions`) et le repli des options d'un avertissement. Le ViewModel reste le
+  `WebPageListener` donné à la WebView et lui transmet chaque événement, un par un.
 - Mode éléments : `BrowserViewModel.navigationMode` (suit la page, donc le mode mémorisé est réappliqué à chaque page de l'hôte)
   masque le curseur (`BrowserHud.isCursorVisible`) et donne le D-pad à la page (`BrowserHud.isElementsActive`, seule
   condition d'envoi de touches) ; `features/cursor` n'est pas modifié, sa session devient inactive et rend les touches. La traduction D-pad → Tab / Maj+Tab / Entrée est `ElementKeys` (`features/browser/domain`), jamais de JavaScript.

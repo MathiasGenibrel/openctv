@@ -4,8 +4,8 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.openctv.browser.core.zoom.PageZoom
 import com.openctv.browser.core.zoom.SiteZoom
+import com.openctv.browser.features.browser.domain.BrowserCommand
 import com.openctv.browser.features.browser.domain.BrowserNotice
-import com.openctv.browser.features.browser.ui.BrowserCommand
 import com.openctv.browser.features.browser.ui.BrowserViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

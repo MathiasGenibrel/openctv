@@ -18,9 +18,11 @@ enum class NavigationOrigin {
 enum class Relaunch {
     None,
 
-    /** Demandée : le moteur n'a pas encore annoncé la nouvelle demande, et finit peut-être encore l'ancienne. */
+    /** Prévue, pas encore remise au moteur : il finit peut-être encore l'ancienne demande, et un autre clic peut la rendre inutile. */
     Requested,
-    Started,
+
+    /** Remise au moteur : c'est elle qu'il attend. */
+    Sent,
 }
 
 /**
@@ -47,28 +49,34 @@ data class PendingNavigation(
     val origin: NavigationOrigin = NavigationOrigin.Other,
     val relaunch: Relaunch = Relaunch.None,
 ) {
-    /** Lien à redemander si le moteur l'a perdu ; `null` : adresse inconnue, pas un lien, ou déjà relancé (jamais de boucle). */
-    val urlToRelaunch: String? get() = url.takeIf { origin != NavigationOrigin.Other && relaunch == Relaunch.None }
+    /**
+     * Lien à redemander si le moteur l'a perdu ; `null` : adresse inconnue, déjà relancé (jamais de boucle), ou pas cliqué par
+     * l'utilisateur. Une adresse ouverte par l'app n'a pas de site d'origine pour le moteur, qui lui joint alors tous les cookies
+     * du site visé : une page ne doit pas pouvoir l'obtenir seule.
+     */
+    val urlToRelaunch: String? get() = url.takeIf { origin == NavigationOrigin.Click && relaunch == Relaunch.None }
 
-    /** 100 % annoncé pour la demande perdue, alors que la relance n'a pas commencé : ce n'est pas la fin de celle-ci. */
+    /** 100 % annoncé pour la demande perdue, alors que la relance n'est pas partie : ce n'est pas la fin de celle-ci. */
     fun isStaleEnd(progress: Int): Boolean = progress >= 100 && relaunch == Relaunch.Requested
-
-    /** Le moteur charge : la relance a commencé, son prochain 100 % sera le sien. */
-    fun onLoadingAnnounced(): PendingNavigation = if (relaunch == Relaunch.Requested) copy(relaunch = Relaunch.Started) else this
 
     /**
      * La page mène à [url] : redirection de la navigation déjà en attente, ou nouveau lien qui la remplace. Le même lien demandé
-     * de nouveau reste celui qui a déjà été relancé.
+     * de nouveau reste celui qui a déjà été relancé. Une relance pas encore partie est annulée : le moteur a mieux à suivre.
      */
     fun leadingTo(url: String, isRedirect: Boolean, hasGesture: Boolean): PendingNavigation {
-        if (isRedirect) return copy(url = url)
+        val pastRelaunch = if (relaunch == Relaunch.Sent) Relaunch.Sent else Relaunch.None
+        if (isRedirect) return copy(url = url, relaunch = pastRelaunch)
         return copy(
             url = url,
             isGoingBack = false,
             origin = if (hasGesture) NavigationOrigin.Click else NavigationOrigin.Page,
-            relaunch = if (isSameAddress(url, this.url)) relaunch else Relaunch.None,
+            relaunch = if (isSameAddress(url, this.url)) pastRelaunch else Relaunch.None,
         )
     }
+
+    /** Un formulaire a remplacé le lien attendu : son adresse n'est plus celle qui viendra, et il n'est jamais redemandé. */
+    fun replacedByForm(): PendingNavigation =
+        if (origin == NavigationOrigin.Other) this else PendingNavigation(isShownPageLoading = isShownPageLoading)
 
     /** La fin de chargement de [finishedUrl] est celle de la page affichée ([shownUrl]), pas celle d'une adresse abandonnée. */
     fun isEndOfShownPage(finishedUrl: String, shownUrl: String?): Boolean =

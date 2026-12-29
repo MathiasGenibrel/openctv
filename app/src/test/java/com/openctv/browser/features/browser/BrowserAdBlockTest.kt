@@ -14,15 +14,18 @@ import com.openctv.browser.core.webview.RequestInterceptor
 import com.openctv.browser.core.webview.SecureWebViewClient
 import com.openctv.browser.core.webview.WebLoadError
 import com.openctv.browser.core.webview.webRequest
+import com.openctv.browser.features.browser.domain.BrowserCommand
 import com.openctv.browser.features.browser.domain.BrowserNotice
 import com.openctv.browser.features.browser.domain.PageRefresh
 import com.openctv.browser.features.browser.domain.PageState
-import com.openctv.browser.features.browser.ui.BrowserCommand
 import com.openctv.browser.features.browser.ui.BrowserViewModel
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -38,6 +41,8 @@ import org.junit.Test
 class BrowserAdBlockTest {
     private val page = "https://www.arte.tv/fr/"
     private val link = "https://www.arte.tv/fr/videos/"
+    private val otherLink = "https://www.arte.tv/fr/direct/"
+    private val form = "https://www.arte.tv/fr/recherche/"
     private val typed = "https://france.tv/"
     private val adPopup = "https://www.popads.example/land?id=1"
     private val saved = Resource.Success(Unit)
@@ -73,10 +78,20 @@ class BrowserAdBlockTest {
             viewModel.onProgressChanged(if (isRefused) 100 else 10)
         }
 
-        /** L'ordre de l'écran arrive au moteur après coup. */
+        /** L'ordre de l'écran arrive au moteur après coup, et annule lui aussi la navigation en attente. */
         fun load(url: String) {
             awaited = url
             viewModel.onProgressChanged(10)
+        }
+
+        /** La page envoie un formulaire : jamais soumis à l'app, il ne se voit qu'à sa requête, sur un thread de fond. */
+        fun sendForm(url: String) {
+            val posted = slot<Runnable>()
+            every { webView.post(capture(posted)) } returns true
+            awaited = url
+            client.shouldInterceptRequest(webView, webRequest(url, isMainFrame = true, method = "POST"))
+            viewModel.onProgressChanged(10)
+            posted.captured.run()
         }
 
         /** Le serveur répond à la navigation en attente, s'il y en a encore une. */
@@ -109,6 +124,15 @@ class BrowserAdBlockTest {
         lateinit var sent: List<Event<BrowserCommand>>
         commands.test { sent = cancelAndConsumeRemainingEvents() }
         return sent.filterIsInstance<Event.Item<BrowserCommand>>().map { it.value }
+    }
+
+    /** Le délai de relance passe et la vue exécute ce qui l'attend, comme dans l'écran ; renvoie les adresses chargées. */
+    private suspend fun TestScope.runCommands(opened: OpenPage): List<String> {
+        advanceTimeBy(BrowserViewModel.RELAUNCH_DELAY)
+        runCurrent()
+        val loaded = opened.viewModel.commandsSoFar().filterIsInstance<BrowserCommand.Load>().map { it.url }
+        loaded.forEach(opened.engine::load)
+        return loaded
     }
 
     private fun turnedOff(refresh: PageRefresh, site: String = "arte.tv") =
@@ -259,24 +283,35 @@ class BrowserAdBlockTest {
             assertThat(opened.viewModel.pageState.value).isInstanceOf(PageState.Loading::class.java)
             assertThat(opened.viewModel.pageUrl.value).isEqualTo(page)
             assertThat(opened.viewModel.notice.value).isEqualTo(BrowserNotice.AdPopupRefused("popads.example"))
-            val commands = opened.viewModel.commandsSoFar()
-            assertThat(commands).containsExactly(BrowserCommand.Load(link))
-            opened.engine.load((commands.single() as BrowserCommand.Load).url)
+            assertThat(runCommands(opened)).containsExactly(link)
             opened.engine.answer()
             assertThat(opened.viewModel.pageState.value).isEqualTo(PageState.Loaded("arte.tv"))
             assertThat(opened.viewModel.pageUrl.value).isEqualTo(link)
         }
 
     @Test
+    fun `Given a clicked link on its way When the same click opens several ad popups Then the link is still asked again once and opens`() = runTest {
+        val opened = openPage()
+        opened.engine.follow(link)
+
+        opened.engine.follow(adPopup)
+        opened.engine.follow(adPopup)
+
+        assertThat(runCommands(opened)).containsExactly(link)
+        opened.engine.answer()
+        assertThat(opened.viewModel.pageUrl.value).isEqualTo(link)
+    }
+
+    @Test
     fun `Given a link already asked again When an ad popup takes its place once more Then it is given up and the page is back`() = runTest {
         val opened = openPage()
         opened.engine.follow(link)
         opened.engine.follow(adPopup)
-        opened.engine.load(link)
+        runCommands(opened)
 
         opened.engine.follow(adPopup)
 
-        assertThat(opened.viewModel.commandsSoFar()).containsExactly(BrowserCommand.Load(link))
+        assertThat(runCommands(opened)).isEmpty()
         assertThat(opened.viewModel.pageState.value).isEqualTo(PageState.Loaded("arte.tv"))
         assertThat(opened.viewModel.pageUrl.value).isEqualTo(page)
     }
@@ -286,29 +321,121 @@ class BrowserAdBlockTest {
         val opened = openPage()
         opened.engine.follow(link)
         opened.engine.follow(adPopup)
+        assertThat(runCommands(opened)).containsExactly(link)
 
         opened.engine.follow(link)
         opened.engine.follow(adPopup)
 
-        assertThat(opened.viewModel.commandsSoFar()).containsExactly(BrowserCommand.Load(link))
+        assertThat(runCommands(opened)).isEmpty()
+        assertThat(opened.viewModel.pageState.value).isEqualTo(PageState.Loaded("arte.tv"))
+    }
+
+    /** Sinon une page obtiendrait que l'app ouvre une adresse de son choix, avec tous les cookies de ce site. */
+    @Test
+    fun `Given a page leading somewhere by itself When it then opens an ad popup Then the app never asks that address on its behalf`() = runTest {
+        val opened = openPage()
+        opened.engine.follow(link, hasGesture = false)
+
+        opened.engine.follow(adPopup, hasGesture = false)
+
+        assertThat(runCommands(opened)).isEmpty()
         assertThat(opened.viewModel.pageState.value).isEqualTo(PageState.Loaded("arte.tv"))
     }
 
     @Test
-    fun `Given a link asked again When the user presses Back or the server gives no page Then the page is back as for any link`() = runTest {
-        val cancelled = openPage()
-        cancelled.engine.follow(link)
-        cancelled.engine.follow(adPopup)
-        cancelled.viewModel.onBack(canGoBack = false)
-        assertThat(cancelled.viewModel.commandsSoFar()).containsExactly(BrowserCommand.Load(link), BrowserCommand.Stop).inOrder()
-        assertThat(cancelled.viewModel.pageState.value).isEqualTo(PageState.Loaded("arte.tv"))
+    fun `Given a slow link lost to an ad popup When the user's next click leads elsewhere Then that page opens and the lost link never replaces it`() =
+        runTest {
+            val nextClicks = mapOf<String, (Engine) -> Unit>(
+                otherLink to { it.follow(otherLink) },
+                // Demandé de nouveau par la page elle-même : le relancer annulerait une demande déjà partie.
+                link to { it.follow(link) },
+                form to { it.sendForm(form) },
+            )
 
-        val unanswered = openPage()
-        unanswered.engine.follow(link)
-        unanswered.engine.follow(adPopup)
-        unanswered.engine.load(link)
-        unanswered.viewModel.onProgressChanged(100)
-        assertThat(unanswered.viewModel.pageState.value).isEqualTo(PageState.Loaded("arte.tv"))
+            nextClicks.forEach { (expected, click) ->
+                val opened = openPage()
+                opened.engine.follow(link)
+                opened.engine.follow(adPopup)
+
+                click(opened.engine)
+
+                assertThat(expected to runCommands(opened)).isEqualTo(expected to emptyList<String>())
+                opened.engine.answer()
+                assertThat(opened.viewModel.pageUrl.value).isEqualTo(expected)
+            }
+        }
+
+    @Test
+    fun `Given a lost link about to be asked again When the user clicks another link just before the view does it Then only this other link opens`() =
+        runTest {
+            val opened = openPage()
+            opened.engine.follow(link)
+            opened.engine.follow(adPopup)
+            // L'ordre est déjà donné : il attend que la vue l'exécute.
+            advanceTimeBy(BrowserViewModel.RELAUNCH_DELAY)
+            runCurrent()
+
+            opened.engine.follow(otherLink)
+
+            assertThat(runCommands(opened)).isEmpty()
+            opened.engine.answer()
+            assertThat(opened.viewModel.pageUrl.value).isEqualTo(otherLink)
+        }
+
+    @Test
+    fun `Given a lost link about to be asked again When the user's next click shows an http warning Then the link never replaces the warning`() = runTest {
+        val opened = openPage()
+        opened.engine.follow(link)
+        opened.engine.follow(adPopup)
+
+        opened.engine.follow("http://192.168.1.10/")
+
+        assertThat(runCommands(opened)).isEmpty()
+        assertThat((opened.viewModel.pageState.value as PageState.Error).warning).isNotNull()
+    }
+
+    @Test
+    fun `Given a slow link then a form sent instead When an ad popup takes its place Then neither is asked again and the page is back`() = runTest {
+        val opened = openPage()
+        opened.engine.follow(link)
+        opened.engine.sendForm(form)
+
+        opened.engine.follow(adPopup)
+
+        assertThat(runCommands(opened)).isEmpty()
+        assertThat(opened.viewModel.pageState.value).isEqualTo(PageState.Loaded("arte.tv"))
+        assertThat(opened.viewModel.pageUrl.value).isEqualTo(page)
+    }
+
+    @Test
+    fun `Given a lost link When the user presses Back before or after it is asked again Then it stops and the page is back`() = runTest {
+        val before = openPage()
+        before.engine.follow(link)
+        before.engine.follow(adPopup)
+        before.viewModel.onBack(canGoBack = false)
+        assertThat(before.viewModel.commandsSoFar()).containsExactly(BrowserCommand.Stop)
+        assertThat(runCommands(before)).isEmpty()
+        assertThat(before.viewModel.pageState.value).isEqualTo(PageState.Loaded("arte.tv"))
+
+        val after = openPage()
+        after.engine.follow(link)
+        after.engine.follow(adPopup)
+        runCommands(after)
+        after.viewModel.onBack(canGoBack = false)
+        assertThat(after.viewModel.commandsSoFar()).containsExactly(BrowserCommand.Stop)
+        assertThat(after.viewModel.pageState.value).isEqualTo(PageState.Loaded("arte.tv"))
+    }
+
+    @Test
+    fun `Given a link asked again When the server gives no page Then the page is back as for any link`() = runTest {
+        val opened = openPage()
+        opened.engine.follow(link)
+        opened.engine.follow(adPopup)
+        runCommands(opened)
+
+        opened.viewModel.onProgressChanged(100)
+
+        assertThat(opened.viewModel.pageState.value).isEqualTo(PageState.Loaded("arte.tv"))
     }
 
     @Test
@@ -333,7 +460,7 @@ class BrowserAdBlockTest {
 
                 opened.viewModel.onAdPopupRefused(adPopup)
 
-                assertThat(opened.viewModel.commandsSoFar()).isEmpty()
+                assertThat(runCommands(opened)).isEmpty()
                 assertThat(opened.viewModel.pageState.value).isEqualTo(PageState.Loaded("arte.tv"))
                 assertThat(name to opened.viewModel.pageUrl.value).isEqualTo(name to page)
             }

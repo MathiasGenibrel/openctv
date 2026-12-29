@@ -5,9 +5,9 @@ interface WebPageListener {
     /**
      * Navigation de la page principale vers [url] acceptée (lien, redirection) : le moteur attend le serveur, la page
      * d'avant est toujours affichée. Ni `loadUrl`, ni l'historique, ni un rechargement, ni un formulaire n'y passent : seul
-     * [onProgressChanged] les annonce. [isRedirect] : suite de la navigation déjà en attente, pas un nouveau lien. [hasGesture] :
-     * lien cliqué ; sinon la page navigue d'elle-même (`location.href`, `<meta refresh>`). Une redirection garde l'origine de
-     * la navigation qu'elle poursuit.
+     * [onProgressChanged] les annonce, puis [onFormSent] pour un formulaire. [isRedirect] : suite de la navigation déjà en
+     * attente, pas un nouveau lien. [hasGesture] : lien cliqué ; sinon la page navigue d'elle-même (`location.href`,
+     * `<meta refresh>`). Une redirection garde l'origine de la navigation qu'elle poursuit.
      */
     fun onNavigationRequested(url: String, isRedirect: Boolean = false, hasGesture: Boolean = true)
 
@@ -33,6 +33,12 @@ interface WebPageListener {
      * parfois d'ouvrir une application seule).
      */
     fun onContentRefused(content: RefusedContent, hasGesture: Boolean)
+
+    /**
+     * La page envoie un formulaire (POST), qui remplace la navigation en attente : le moteur ne le dit qu'à la requête, un instant
+     * après l'avoir commencée.
+     */
+    fun onFormSent()
 
     /**
      * Le bloqueur a refusé [url], une publicité qui aurait remplacé la page. Une navigation déjà en attente

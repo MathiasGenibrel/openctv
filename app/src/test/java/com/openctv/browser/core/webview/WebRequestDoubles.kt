@@ -12,6 +12,7 @@ fun webRequest(
     referer: String? = null,
     hasGesture: Boolean = false,
     isRedirect: Boolean = false,
+    method: String = "GET",
 ): WebResourceRequest {
     val uri = mockk<Uri>()
     every { uri.toString() } returns url
@@ -20,6 +21,7 @@ fun webRequest(
         every { isForMainFrame } returns isMainFrame
         every { hasGesture() } returns hasGesture
         every { this@mockk.isRedirect } returns isRedirect
+        every { this@mockk.method } returns method
         every { requestHeaders } returns listOfNotNull(referer?.let { "Referer" to it }).toMap()
     }
 }

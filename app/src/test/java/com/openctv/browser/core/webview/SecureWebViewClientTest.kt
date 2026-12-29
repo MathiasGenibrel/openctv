@@ -156,6 +156,20 @@ class SecureWebViewClientTest {
     }
 
     @Test
+    fun `Given a page on screen When it sends a form, opens a page or posts from a script Then the screen is told about the form only, on its own thread`() {
+        val onMainThread = mutableListOf<Runnable>()
+        every { webView.post(capture(onMainThread)) } returns true
+
+        client.shouldInterceptRequest(webView, webRequest(url, isMainFrame = true))
+        client.shouldInterceptRequest(webView, webRequest("https://www.arte.tv/stats", method = "POST"))
+        client.shouldInterceptRequest(webView, webRequest("https://www.arte.tv/login", isMainFrame = true, method = "POST"))
+
+        verify(exactly = 0) { listener.onFormSent() }
+        onMainThread.forEach { it.run() }
+        verify(exactly = 1) { listener.onFormSent() }
+    }
+
+    @Test
     fun `Given an http host the user allowed When its page is requested Then it goes through`() {
         exceptions.allowed += SiteException.Http("192.168.1.10")
         every { interceptor.intercept(any(), any(), any()) } returns null

@@ -105,6 +105,7 @@ class SecureWebViewClient(
         onRequest(requestUrl, request.isForMainFrame)
         if (request.isForMainFrame) {
             cosmeticStyle.onMainFrameRequest(requestUrl)
+            if (request.method == FORM_METHOD) view.post { if (!isRendererGone) listener.onFormSent() }
             // Formulaire POST, historique, rechargement : sans cette réponse vide, la requête partirait en clair avant
             // l'avertissement affiché par onPageStarted.
             val isInsecurePage = guard.navigationOf(requestUrl, isMainFrame = true) is NavigationDecision.WarnHttp
@@ -287,4 +288,8 @@ class SecureWebViewClient(
     }
 
     private fun emptyPage() = WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(ByteArray(0)))
+
+    private companion object {
+        const val FORM_METHOD = "POST"
+    }
 }
