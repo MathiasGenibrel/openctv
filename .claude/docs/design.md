@@ -54,6 +54,9 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
 | bodyMedium | 14 / 20 (0.25) | Regular |
 | bodySmall | 12 / 16 (0.4) | Regular |
 
+Code : displaySmall, headlineMedium, headlineSmall et titleLarge ne servent qu'aux titres et monogrammes ; `OpenCtvTypography`
+les définit donc directement en Medium. Texte secondaire d'une ligne de liste (valeur, radio, case) : bodyMedium partout.
+
 ## Focus
 - Indicateur M3 : contour **3 dp `secondary`**, à l'extérieur de l'élément (offset 2 dp), forme qui suit
   celle de l'élément. Ne jamais le rogner (pas de clip sur les parents).
@@ -63,6 +66,8 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
   l'accueil) → `OpenCtvIconButton(isRingFromFocus = true)` : anneau `focusRing` lu sur le focus réel (la surface
   tv-material peut manquer l'événement de focus et ne pas se dessiner focalisée), sans anneau de surface ni
   agrandissement au focus (il recouvrirait l'écart de 2 dp). Ce bouton ne grossit donc pas, contrairement aux autres.
+- Champ de saisie (Recherche) : son bord sert d'indicateur, 3 dp `primary` quand le champ lui-même a le focus, 1 dp
+  `outlineVariant` sinon (focus sur Retour, la croix ou une suggestion) : un seul élément paraît focalisé à la fois.
 - Tuile de favori focalisée : fond `primaryContainer`, textes `onPrimaryContainer`, monogramme qui se
   transforme en cercle `primary` (morph, spring default spatial), élévation légère.
 - Bouton / FAB focalisé : variante Focused M3 + indicateur.
@@ -91,7 +96,8 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
   précis (valeur) ; puces « Depuis vos favoris ».
 - **Navigation / Mode interface** `6-2872` : toolbar flottante **Vibrant** (`primaryContainer`, Full) en
   haut : Précédent, Suivant, Actualiser, champ d'adresse (`surfaceContainer`, Full, cadenas + domaine,
-  « OK pour modifier ») focalisé, Favori, Menu ; snackbar d'aide en bas.
+  « OK pour modifier ») focalisé, Favori, Menu ; snackbar d'aide en bas. Hôte trop long : coupé **au début**
+  (« …session.exemple.com »), jamais à la fin, qui est le domaine réel (hameçonnage) ; de même en tête du menu.
 - **Navigation / Mode curseur** `6-2899` : page seule + curseur + snackbar « Mode curseur : OK pour
   cliquer · Retour pour la page précédente » + puce « Maintenir Haut : barre d'adresse ».
 - **Navigation / Loading** `6-4421` : toolbar (Actualiser → Arrêter), barre de progression **ondulée**
@@ -182,7 +188,7 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
     sécurité et zooms sont conservés. » ; bouton outline `error` « Effacer les données » (icône `delete_sweep`) ;
     aide « OK pour cocher · Retour pour revenir aux réglages ». Focus initial : première case.
   - **Confirmation** `95:3593` : snackbar « Données de navigation effacées », focus rendu à la ligne des Réglages.
-- **Recherche / Saisie** `6-3725` : barre (retour, texte saisi, effacer) bord `primary`, liste de
+- **Recherche / Saisie** `6-3725` : barre (retour, texte saisi, effacer) bord `primary` quand le champ a le focus, liste de
   suggestions `surfaceContainer` (favori = étoile « Favori · ouvrir », recherche récente = horloge), clavier
   système en bas.
 - **Curseur** `6-6368` (états), `6-6503` (prototype), `6-6521` (motion) : soft burst 24 dp `primary`,

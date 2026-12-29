@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -59,16 +60,17 @@ class HistoryViewModel(
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) : ViewModel() {
 
-    private val entries: StateFlow<Resource<List<HistoryEntry>>> = history.getEntries()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), Resource.Loading)
+    /** Regroupé par jour une fois par lecture : ouvrir le dialogue ne refait pas ce calcul (jusqu'à 1 000 entrées). */
+    private val content: StateFlow<HistoryContent> = history.getEntries().map(::contentOf)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), HistoryContent.Loading)
 
     private val isClearConfirmationOpen = MutableStateFlow(false)
     private val isWriteFailed = MutableStateFlow(false)
     private val _focus = MutableStateFlow<HistoryFocus?>(null)
 
-    val uiState: StateFlow<HistoryUiState> = combine(entries, isClearConfirmationOpen, isWriteFailed) { resource, isOpen, isFailed ->
-        val entries = (resource as? Resource.Success)?.data.orEmpty()
-        HistoryUiState(contentOf(resource), isOpen, isFailed, HistoryFocus.initial(entries, focusedEntryId))
+    val uiState: StateFlow<HistoryUiState> = combine(content, isClearConfirmationOpen, isWriteFailed) { content, isOpen, isFailed ->
+        val entries = (content as? HistoryContent.Entries)?.entries.orEmpty()
+        HistoryUiState(content, isOpen, isFailed, HistoryFocus.initial(entries, focusedEntryId))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), HistoryUiState())
 
     /** Focus demandé par une action (retrait, dialogue fermé) ; la vue le prend puis appelle [onFocusHandled]. */

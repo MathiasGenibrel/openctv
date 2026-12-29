@@ -22,6 +22,20 @@ fun groupByDay(entries: List<HistoryEntry>, today: LocalDate, zone: ZoneId): Lis
         .groupBy { it.visitedAt.atZone(zone).toLocalDate() }
         .map { (date, dayEntries) -> HistoryDay(dayLabelOf(date, today), dayEntries) }
 
+/**
+ * Position de l'entrée [entryId] dans la liste affichée, où l'intitulé de chaque jour occupe aussi une ligne, avant ses
+ * entrées ; `null` si elle n'y est plus.
+ */
+fun List<HistoryDay>.rowIndexOf(entryId: Long): Int? {
+    var dayRow = 0
+    forEach { day ->
+        val position = day.entries.indexOfFirst { it.id == entryId }
+        if (position >= 0) return dayRow + 1 + position
+        dayRow += 1 + day.entries.size
+    }
+    return null
+}
+
 private fun dayLabelOf(date: LocalDate, today: LocalDate): DayLabel = when (date) {
     today -> DayLabel.Today
     today.minusDays(1) -> DayLabel.Yesterday

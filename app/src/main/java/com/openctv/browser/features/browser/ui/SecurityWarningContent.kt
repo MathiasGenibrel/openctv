@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
@@ -47,6 +48,7 @@ import com.openctv.browser.core.designsystem.OpenCtvShapes
 import com.openctv.browser.core.designsystem.OpenCtvTheme
 import com.openctv.browser.core.designsystem.OverscanSafeArea
 import com.openctv.browser.core.designsystem.asShape
+import com.openctv.browser.core.designsystem.optionSemantics
 import com.openctv.browser.core.webview.CertificateProblem
 import com.openctv.browser.core.webview.SecurityWarning
 import java.time.Instant
@@ -260,7 +262,7 @@ private fun OptionsPanel(
                 label = stringResource(if (isCertificate) R.string.security_cert_remember else R.string.security_http_remember, host),
                 supporting = stringResource(if (isCertificate) R.string.security_cert_remember_hint else R.string.security_http_remember_hint),
                 onClick = onToggleRemembered,
-                modifier = Modifier.focusRequester(checkboxFocus),
+                modifier = Modifier.focusRequester(checkboxFocus).optionSemantics(Role.Checkbox, isRemembered),
             )
         }
         OpenCtvButton(

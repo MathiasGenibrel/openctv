@@ -11,8 +11,15 @@ import androidx.graphics.shapes.circle
 
 private val CirclePolygon: RoundedPolygon = RoundedPolygon.circle(numVertices = 12).normalized()
 
-/** Transformation de cette forme Expressive en cercle (monogramme focalisé, curseur au survol d'un lien). */
-fun ExpressiveShape.morphToCircle(): Morph = Morph(toPolygon().normalized(), CirclePolygon)
+/** Un [Morph] par forme pour toute l'app : immuable, et long à construire pour chaque tuile qui entre à l'écran. */
+private val CircleMorphs = mutableMapOf<ExpressiveShape, Morph>()
+
+/**
+ * Transformation de cette forme Expressive en cercle (monogramme focalisé, curseur au survol d'un lien). Thread
+ * principal seulement : le cache n'est pas synchronisé.
+ */
+fun ExpressiveShape.morphToCircle(): Morph =
+    CircleMorphs.getOrPut(this) { Morph(toPolygon().normalized(), CirclePolygon) }
 
 /**
  * Fond en forme de [morph] à l'avancement [progress] (0 = forme de départ, 1 = forme d'arrivée).

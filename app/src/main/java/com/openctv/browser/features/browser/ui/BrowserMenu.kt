@@ -120,7 +120,8 @@ private fun ColumnScope.MenuList(state: BrowserMenuState, actions: MenuActions, 
         style = MaterialTheme.typography.bodyLarge,
         color = OpenCtvColors.OnSurfaceVariant,
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+        // Comme la barre d'adresse : la fin de l'hôte (le domaine réel) reste visible.
+        overflow = TextOverflow.StartEllipsis,
     )
     // Tient en 540 dp sans défiler (cf. design.md) ; la colonne ne défile qu'en filet de sécurité (texte agrandi,
     // écran plus bas). Son padding laisse la place à l'anneau de focus, que le défilement rognerait sinon.

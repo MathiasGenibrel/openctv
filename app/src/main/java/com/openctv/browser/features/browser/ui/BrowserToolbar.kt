@@ -3,6 +3,7 @@ package com.openctv.browser.features.browser.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -184,7 +185,8 @@ private fun AddressField(state: ToolbarState, onClick: () -> Unit, modifier: Mod
                 text = state.site,
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                // Coupé au début : la fin de l'hôte dit à qui est le site (« …exemple.com », pas « accounts.google.com… »).
+                overflow = TextOverflow.StartEllipsis,
                 modifier = Modifier.weight(1f),
             )
             Text(
@@ -221,6 +223,29 @@ private fun BrowserToolbarInsecurePreview() {
                 addressFocus = FocusRequester(),
                 menuFocus = FocusRequester(),
             )
+        }
+    }
+}
+
+/** Hôte trop long : la fin (le domaine réel) reste visible, avec le libellé court comme avec le plus long. */
+@Preview(device = Devices.TV_1080p)
+@Composable
+private fun BrowserToolbarLongHostPreview() {
+    OpenCtvTheme {
+        Column(Modifier.padding(48.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            listOf(null, PageInsecurity.UnverifiedCertificate).forEach { insecurity ->
+                BrowserToolbar(
+                    state = ToolbarState(
+                        canGoBack = true, canGoForward = false, reloadAction = ReloadAction.Reload,
+                        site = "accounts.google.com.verification-session-securisee.exemple.com",
+                        isSecure = insecurity == null, isBookmarked = false, insecurity = insecurity,
+                    ),
+                    actions = ToolbarActions({}, {}, {}, {}, {}, {}),
+                    isInteractive = true,
+                    addressFocus = FocusRequester(),
+                    menuFocus = FocusRequester(),
+                )
+            }
         }
     }
 }
