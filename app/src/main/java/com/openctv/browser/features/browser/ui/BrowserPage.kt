@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
@@ -55,11 +56,16 @@ import com.openctv.browser.features.browser.domain.PageState
  * prévisualisable.
  */
 
+/**
+ * @param isCovered une surcouche opaque cache la page : elle n'est plus dessinée (une vidéo ou une animation CSS coûtait
+ * sinon autant que visible), mais reste `visible` pour le moteur. Jamais `View.INVISIBLE` ici : la page passerait en
+ * `hidden` et YouTube se mettrait en pause (cf. [DecorFullscreenPresenter]).
+ */
 @Composable
-internal fun PageView(webView: PointerAwareWebView, zoom: PageZoom, isVisible: Boolean) {
+internal fun PageView(webView: PointerAwareWebView, zoom: PageZoom, isVisible: Boolean, isCovered: Boolean) {
     AndroidView(
         factory = { webView },
-        modifier = Modifier.fillMaxSize().pageZoomLayout(zoom),
+        modifier = Modifier.fillMaxSize().drawWithContent { if (!isCovered) drawContent() }.pageZoomLayout(zoom),
         update = {
             // Invisible = non focalisable : l'écran d'erreur garde le focus.
             it.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE

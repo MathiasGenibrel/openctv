@@ -49,6 +49,16 @@ class FilterListParserTest {
     }
 
     @Test
+    fun `Given several rules on the same domain When parsed Then all of them are kept in the list order`() {
+        val list = "||ads.example.com^\$domain=a.com\n||other.example.com^\n||ads.example.com^\$third-party\n@@||ads.example.com^\$domain=b.com"
+
+        val rules = FilterListParser.parse(list).rulesFor("ads.example.com")!!
+
+        assertThat(rules.map { it.includePageDomains }).containsExactly(setOf("a.com"), emptySet<String>(), setOf("b.com")).inOrder()
+        assertThat(rules.map { it.isException }).containsExactly(false, false, true).inOrder()
+    }
+
+    @Test
     fun `Given an empty content When parsed Then the filters are empty`() {
         assertThat(FilterListParser.parse("").isEmpty).isTrue()
     }

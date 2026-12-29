@@ -33,11 +33,12 @@ object FilterListParser {
 
     private fun parseRule(line: String): NetworkRule? {
         if (line.isEmpty() || line.startsWith("!") || line.startsWith("[")) return null
-        if (cosmeticMarkers.any { it in line }) return null
-
+        // Préfixe d'abord : la plupart des lignes écartées le sont sans allocation ni recherche de marqueur.
         val isException = line.startsWith("@@")
+        if (!line.startsWith("||", startIndex = if (isException) 2 else 0)) return null
+        val isCosmetic = '#' in line && cosmeticMarkers.any { it in line }
+        if (isCosmetic) return null
         val body = if (isException) line.substring(2) else line
-        if (!body.startsWith("||")) return null
 
         val optionsIndex = body.lastIndexOf('$')
         val pattern = if (optionsIndex >= 0) body.substring(2, optionsIndex) else body.substring(2)
@@ -92,6 +93,7 @@ object FilterListParser {
                 else -> return null
             }
         }
-        return Options(thirdPartyOnly, firstPartyOnly, include, exclude)
+        // Gardés autant que la règle : pas d'ensemble vide alloué pour chaque règle à option.
+        return Options(thirdPartyOnly, firstPartyOnly, include.ifEmpty { emptySet() }, exclude.ifEmpty { emptySet() })
     }
 }

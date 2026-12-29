@@ -57,10 +57,12 @@ internal object GenericCosmeticBudget {
     fun select(selectors: Collection<String>): List<String> {
         val total = selectors.sumOf(CosmeticStyleScript::encodedLengthOf)
         if (total <= MaxChars) return selectors.toList()
-        val ranked = selectors.sortedWith(compareBy<String>(::rankOf).thenBy { it.length })
+        // Rang calculé une fois par sélecteur, pas à chaque comparaison du tri : il est rejoué à chaque démarrage.
+        val ranked = selectors.map { RankedSelector(it, rankOf(it)) }
+            .sortedWith(compareBy<RankedSelector> { it.rank }.thenBy { it.selector.length })
         val kept = ArrayList<String>()
         var chars = 0
-        for (selector in ranked) {
+        for ((selector, _) in ranked) {
             val length = CosmeticStyleScript.encodedLengthOf(selector)
             if (chars + length > MaxChars) break
             kept += selector
@@ -68,6 +70,8 @@ internal object GenericCosmeticBudget {
         }
         return kept
     }
+
+    private data class RankedSelector(val selector: String, val rank: Int)
 
     private fun rankOf(selector: String): Int {
         val name = simpleNameOf(selector) ?: return RankComplex
