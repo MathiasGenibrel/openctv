@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -219,11 +221,24 @@ fun BrowserScreen(
     }
 }
 
+/** Place de l'ombre du message dans la bande du fondu : un calque à demi transparent rogne à ses bords. */
+private val SnackbarShadowMargin = 16.dp
+
+/** Message du bas. [modifier] (le fondu) ne couvre que sa bande : un calque plein écran coûterait 8 Mo à chaque image. */
 @Composable
 private fun BottomSnackbar(text: String, hint: String? = null, modifier: Modifier = Modifier) {
-    OverscanSafeArea(modifier) {
+    OverscanSafeArea {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier
+                    // Compense la marge du bas : le message reste posé sur le bord de la zone sûre.
+                    .offset(y = SnackbarShadowMargin)
+                    .then(modifier)
+                    .fillMaxWidth()
+                    .padding(vertical = SnackbarShadowMargin),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 hint?.let { KeyHintChip(it) }
                 OpenCtvSnackbar(text = text)
             }

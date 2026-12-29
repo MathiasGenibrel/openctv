@@ -1,6 +1,9 @@
 package com.openctv.browser.core.designsystem
 
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -45,6 +48,43 @@ class DesignSystemTokensTest {
         assertThat(OpenCtvTypography.TitleMedium.fontSize.value).isEqualTo(16f)
         assertThat(OpenCtvTypography.BodySmall.fontSize.value).isEqualTo(12f)
         assertThat(OpenCtvThemeTokens.tvTypography.displaySmall).isEqualTo(OpenCtvThemeTokens.m3Typography.displaySmall)
+    }
+
+    @Test
+    fun `Given titles and monograms When reading their weight Then it is Medium like the design, while body text stays Regular`() {
+        val titles = with(OpenCtvTypography) { listOf(DisplaySmall, HeadlineMedium, HeadlineSmall, TitleLarge) }
+        val bodyTexts = with(OpenCtvTypography) { listOf(BodyLarge, BodyMedium, BodySmall) }
+
+        assertThat(titles.map { it.fontWeight }.toSet()).containsExactly(FontWeight.Medium)
+        assertThat(bodyTexts.map { it.fontWeight }.toSet()).containsExactly(FontWeight.Normal)
+    }
+
+    @Test
+    fun `Given a day with three visits When its rows are drawn one by one Then only the ends of the group are rounded`() {
+        val rounded = OpenCtvShapes.Large.topStart
+        val square = CornerSize(0.dp)
+
+        val first = groupSliceShape(isFirst = true, isLast = false)
+        val middle = groupSliceShape(isFirst = false, isLast = false)
+        val last = groupSliceShape(isFirst = false, isLast = true)
+
+        assertThat(first).isEqualTo(RoundedCornerShape(rounded, rounded, square, square))
+        assertThat(middle).isEqualTo(RoundedCornerShape(square))
+        assertThat(last).isEqualTo(RoundedCornerShape(square, square, rounded, rounded))
+    }
+
+    @Test
+    fun `Given a day with a single visit When its row is drawn Then it looks like a whole group`() {
+        assertThat(groupSliceShape(isFirst = true, isLast = true)).isEqualTo(OpenCtvShapes.Large)
+    }
+
+    @Test
+    fun `Given two favorites with the same monogram shape When they are shown Then its transformation is computed once`() {
+        val first = ExpressiveShape.forMonogram(0).morphToCircle()
+        val sameShape = ExpressiveShape.forMonogram(ExpressiveShape.Monogram.size).morphToCircle()
+
+        assertThat(sameShape).isSameInstanceAs(first)
+        assertThat(ExpressiveShape.forMonogram(1).morphToCircle()).isNotSameInstanceAs(first)
     }
 
     @Test
