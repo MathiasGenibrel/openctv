@@ -2,12 +2,14 @@ package com.openctv.browser.features.browser
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import com.openctv.browser.core.webview.CosmeticSelection
 import com.openctv.browser.core.webview.LoadErrorCause
+import com.openctv.browser.core.webview.PointerAwareWebView
+import com.openctv.browser.core.webview.SecureWebViewClient
 import com.openctv.browser.core.webview.SecurityWarning
 import com.openctv.browser.core.webview.WebLoadError
 import com.openctv.browser.features.browser.domain.BrowserMode
 import com.openctv.browser.features.browser.domain.BrowserNotice
-import com.openctv.browser.features.browser.domain.MenuWriteFailure
 import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.browser.domain.ReloadAction
 import com.openctv.browser.features.browser.domain.siteLabelOf
@@ -15,6 +17,8 @@ import com.openctv.browser.features.browser.ui.BrowserCommand
 import com.openctv.browser.features.browser.ui.BrowserViewModel
 import com.openctv.browser.features.search.domain.SearchMode
 import com.openctv.browser.features.search.domain.SearchRequest
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -659,6 +663,56 @@ class BrowserViewModelTest {
         }
     }
 
+    /** Page validée par le moteur, avec son titre. */
+    private fun BrowserViewModel.showPage(url: String, title: String) {
+        onPageStarted(url)
+        onUrlChanged(url, canGoBack = false, canGoForward = false)
+        onTitleChanged(title)
+        onPageFinished(url)
+    }
+
+    @Test
+    fun `Given a page with a title When the user adds it to the favorites Then the favorite has that title and that exact address`() {
+        val viewModel = BrowserViewModel(url, bookmarks)
+        val page = "https://nas.maison:8096/web/#/films/"
+        viewModel.showPage(page, "Films - NAS")
+
+        viewModel.toggleBookmark()
+
+        assertThat(bookmarks.titles).containsExactly("Films - NAS")
+        assertThat(bookmarks.urls).containsExactly(page)
+    }
+
+    /** Rechargée, la page garde son titre dans le moteur, qui ne l'annonce pas une seconde fois. */
+    @Test
+    fun `Given a page with a title When the user reloads it then adds it to the favorites Then the favorite still has that title`() {
+        val viewModel = BrowserViewModel(url, bookmarks)
+        viewModel.showPage(url, "Arte - Programmes")
+        val engine = SecureWebViewClient(viewModel, { _, _, _ -> null }, FakeSecurityExceptions(), { CosmeticSelection.EMPTY })
+        val webView = mockk<PointerAwareWebView>(relaxed = true)
+        every { webView.url } returns url
+        every { webView.title } returns "Arte - Programmes"
+
+        engine.onPageStarted(webView, url, null)
+        engine.doUpdateVisitedHistory(webView, url, true)
+        engine.onPageCommitVisible(webView, url)
+        viewModel.toggleBookmark()
+
+        assertThat(bookmarks.titles).containsExactly("Arte - Programmes")
+    }
+
+    @Test
+    fun `Given an address that failed over a page When the user adds it to the favorites Then it never takes the title of the page behind`() {
+        val viewModel = BrowserViewModel(url, bookmarks)
+        viewModel.showPage(url, "Arte - Programmes")
+        viewModel.onAddressChosen("https://expired.badssl.com/")
+        viewModel.onLoadError(WebLoadError("https://expired.badssl.com/", LoadErrorCause.InvalidCertificate))
+
+        viewModel.toggleBookmark()
+
+        assertThat(bookmarks.titles).containsExactly("expired.badssl.com")
+    }
+
     @Test
     fun `Given a favorite page When the user navigates elsewhere Then the star is empty again`() = runTest {
         bookmarks.seed("https://www.arte.tv/fr/videos/")
@@ -756,17 +810,5 @@ class BrowserViewModelTest {
 
         assertThat(viewModel.layers.value.isMenuOpen).isFalse()
         viewModel.commands.test { assertThat(awaitItem()).isEqualTo(BrowserCommand.ExitFullscreen) }
-    }
-
-    @Test
-    fun `Given the menu could not save the ad blocker choice When it reports the failure Then a brief notice explains it`() = runTest {
-        val viewModel = BrowserViewModel(url, bookmarks)
-
-        viewModel.onMenuWriteFailed(MenuWriteFailure.AdBlock)
-
-        assertThat(viewModel.notice.value).isEqualTo(BrowserNotice.AdBlockFailed)
-        advanceTimeBy(BrowserViewModel.NOTICE_DURATION)
-        runCurrent()
-        assertThat(viewModel.notice.value).isNull()
     }
 }

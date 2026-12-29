@@ -3,9 +3,6 @@ package com.openctv.browser.features.browser.domain
 import com.openctv.browser.core.navmode.NavigationMode
 import com.openctv.browser.core.zoom.PageZoom
 
-/** Écriture du menu qui a échoué ; le navigateur décide du message affiché (cf. `BrowserViewModel.onMenuWriteFailed`). */
-enum class MenuWriteFailure { AdBlock, Bookmark }
-
 /** Sous-panneau du menu (radios), ouvert depuis « Zoom de la page ». */
 enum class BrowserMenuPanel { PageZoom }
 

@@ -10,7 +10,7 @@ import com.openctv.browser.features.home.domain.BackPressOutcome
 import com.openctv.browser.features.home.domain.DoubleBackPress
 import com.openctv.browser.features.home.domain.HomeFocus
 import com.openctv.browser.features.home.domain.HomeFavorite
-import com.openctv.browser.features.home.domain.toHomeFavorite
+import com.openctv.browser.features.home.domain.toHomeFavorites
 import com.openctv.browser.features.search.domain.SearchMode
 import com.openctv.browser.features.search.domain.SearchRequest
 import com.openctv.browser.features.settings.domain.SettingsContract
@@ -50,7 +50,7 @@ class HomeViewModel(
             when (resource) {
                 Resource.Loading -> Resource.Loading
                 is Resource.Error -> resource
-                is Resource.Success -> Resource.Success(resource.data.mapIndexed { i, b -> b.toHomeFavorite(i) })
+                is Resource.Success -> Resource.Success(resource.data.toHomeFavorites())
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), Resource.Loading)

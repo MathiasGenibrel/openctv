@@ -11,4 +11,6 @@ data class NetworkRule(
     val firstPartyOnly: Boolean = false,
     val includePageDomains: Set<String> = emptySet(),
     val excludePageDomains: Set<String> = emptySet(),
+    /** Option `popup` : vaut pour une page ouverte par un clic, jamais pour une requête de la page. */
+    val isPopup: Boolean = false,
 )

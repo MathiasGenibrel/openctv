@@ -44,6 +44,11 @@
     <string name="browser_cursor_hold_up_hint">Maintenir Haut : barre d\'adresse</string>
     <string name="browser_notice_bookmark_failed">Le favori n\'a pas pu être enregistré.</string>
     <string name="browser_notice_adblock_failed">Le réglage du bloqueur n\'a pas pu être enregistré.</string>
+    <!-- %1$s : site de la page -->
+    <string name="browser_notice_adblock_off">Bloqueur désactivé pour %1$s · page actualisée</string>
+    <string name="browser_notice_adblock_on">Bloqueur activé pour %1$s · page actualisée</string>
+    <!-- %1$s : site de la publicité -->
+    <string name="browser_notice_ad_popup_refused">Page publicitaire bloquée : %1$s</string>
     <string name="browser_notice_setting_failed">Le réglage n\'a pas pu être enregistré.</string>
     <string name="browser_notice_file_refused">Ce fichier ne peut pas être ouvert sur la TV : OpenCTV ne télécharge rien.</string>
     <string name="browser_notice_link_refused">Ce lien ne peut pas être ouvert sur la TV.</string>

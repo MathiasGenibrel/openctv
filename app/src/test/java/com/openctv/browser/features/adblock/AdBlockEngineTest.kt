@@ -110,6 +110,50 @@ class AdBlockEngineTest {
         assertThat(engine.shouldBlock("https://ads.example.com/a", "https://other.org/")).isFalse()
     }
 
+    private val popupList = "||ads.example.com^\n||popads.example^\$popup\n@@||safe.popads.example^\$popup\n||short.example^\$popup,domain=video.org"
+
+    @Test
+    fun `Given a popup rule When a page leads to that site or its subdomains Then the popup is refused`() {
+        val engine = engineWith(popupList)
+
+        assertThat(engine.shouldBlockPopup("https://popads.example/land?x=1", "https://video.org/")).isTrue()
+        assertThat(engine.shouldBlockPopup("http://go.popads.example/", "https://video.org/")).isTrue()
+        assertThat(engine.shouldBlockPopup("https://safe.popads.example/", "https://video.org/")).isFalse()
+    }
+
+    @Test
+    fun `Given a site listed only for its ads When the user follows a link to it Then the page opens`() {
+        val engine = engineWith(popupList)
+
+        assertThat(engine.shouldBlock("https://ads.example.com/a.js", "https://video.org/")).isTrue()
+        assertThat(engine.shouldBlockPopup("https://ads.example.com/", "https://video.org/")).isFalse()
+    }
+
+    @Test
+    fun `Given a site listed for its popups When one of its own pages leads to another Then the user can browse it`() {
+        val engine = engineWith(popupList)
+
+        assertThat(engine.shouldBlockPopup("https://www.popads.example/prix", "https://popads.example/")).isFalse()
+        assertThat(engine.shouldBlock("https://popads.example/a.js", "https://video.org/")).isFalse()
+    }
+
+    @Test
+    fun `Given a popup rule limited to one site When another site links there Then only that site is refused`() {
+        val engine = engineWith(popupList)
+
+        assertThat(engine.shouldBlockPopup("https://short.example/a", "https://www.video.org/")).isTrue()
+        assertThat(engine.shouldBlockPopup("https://short.example/a", "https://news.org/")).isFalse()
+    }
+
+    @Test
+    fun `Given the blocker disabled for a site When that site opens a popup Then it is allowed`() {
+        val engine = engineWith(popupList)
+        engine.updateDisabledSites(setOf("video.org"))
+
+        assertThat(engine.shouldBlockPopup("https://popads.example/", "https://www.video.org/")).isFalse()
+        assertThat(engine.shouldBlockPopup("https://popads.example/", "https://news.org/")).isTrue()
+    }
+
     @Test
     fun `Given non web URLs When deciding Then nothing is blocked and nothing crashes`() {
         val engine = engineWith("||example.com^")

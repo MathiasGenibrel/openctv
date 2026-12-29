@@ -438,11 +438,12 @@ private fun FavoriteTile(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = favorite.domain,
+                    text = favorite.detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isFocused) OpenCtvColors.OnPrimaryContainer else OpenCtvColors.OnSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    // La fin distingue deux pages d'un site, et porte le domaine réel d'un hôte long.
+                    overflow = TextOverflow.StartEllipsis,
                 )
             }
         }

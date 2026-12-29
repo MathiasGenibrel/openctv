@@ -7,8 +7,8 @@ import kotlinx.coroutines.flow.Flow
  * Favoris de l'utilisateur, stockés uniquement sur l'appareil.
  *
  * Exposé dans `domain/` pour que les autres features (accueil, navigation, réglages) le consomment
- * sans importer `data/`. Les URLs passées en paramètre sont normalisées ici ([BookmarkUrl]) :
- * l'appelant n'a pas à le faire.
+ * sans importer `data/`. L'adresse d'un favori est gardée telle quelle ; deux écritures de la même page
+ * (`www.`, `http`/`https`, `/` final) désignent le même favori ([BookmarkUrl.key]).
  *
  * Les flux sont réactifs : `Loading` une seule fois à l'abonnement, puis un `Success` à chaque
  * modification (ajout, retrait), ou un `Error` terminal si le stockage échoue.
@@ -19,7 +19,7 @@ interface BookmarksContract {
 
     fun isBookmarked(url: String): Flow<Resource<Boolean>>
 
-    /** Sans effet si l'URL (normalisée) est déjà favorite. */
+    /** Sans effet si la page est déjà favorite. */
     suspend fun add(url: String, title: String): Resource<Unit>
 
     suspend fun remove(url: String): Resource<Unit>

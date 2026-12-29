@@ -31,15 +31,14 @@ class BookmarksImpl(
     override suspend fun add(url: String, title: String): Resource<Unit> = write {
         val isAlreadyBookmarked = dao.getAll().ofSite(url).isNotEmpty()
         if (!isAlreadyBookmarked) {
-            val normalized = BookmarkUrl.normalize(url)
-            dao.insert(BookmarkEntity(normalized, title.ifBlank { normalized }, Instant.now(clock)))
+            val address = url.trim()
+            dao.insert(BookmarkEntity(address, title.ifBlank { address }, Instant.now(clock)))
         }
     }
 
     override suspend fun remove(url: String): Resource<Unit> = write {
         // Toutes les écritures d'un même site (www., http/https) partent ensemble : plus de favori fantôme.
-        val stored = dao.getAll().ofSite(url).map { it.url }
-        (stored + BookmarkUrl.normalize(url)).distinct().forEach { dao.delete(it) }
+        dao.getAll().ofSite(url).forEach { dao.delete(it.url) }
     }
 
     /**

@@ -33,12 +33,18 @@ interface WebPageListener {
     fun onContentRefused(content: RefusedContent, hasGesture: Boolean)
 
     /**
+     * Le bloqueur a refusé [url], une publicité qui aurait remplacé la page. Ce n'est jamais la navigation déjà en attente
+     * ([onNavigationRequested]), qui suit son cours.
+     */
+    fun onAdPopupRefused(url: String)
+
+    /**
      * La page principale [url] s'affiche malgré un certificat invalide, parce que l'utilisateur a accordé une
      * exception pour cet hôte et ce certificat : la barre d'outils doit le dire.
      */
     fun onUnverifiedCertificateAccepted(url: String)
 
-    /** Le titre de la page affichée est connu ou a changé (il peut arriver après la fin du chargement). */
+    /** Titre de la page affichée, connu ou changé : il peut arriver après la fin du chargement, et être répété. */
     fun onTitleChanged(title: String)
 
     /**

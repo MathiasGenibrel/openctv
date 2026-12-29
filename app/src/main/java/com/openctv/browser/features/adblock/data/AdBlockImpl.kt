@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -55,6 +56,9 @@ class AdBlockImpl(
     private val refreshLock = Mutex()
     private val cacheLoaded = CompletableDeferred<Unit>()
 
+    /** Sites désactivés que le moteur applique ; `null` tant qu'ils n'ont pas pu être lus. */
+    private val appliedSites = MutableStateFlow<Set<String>?>(null)
+
     /** Listes installées dans le moteur : une liste absente du cache, vide ou illisible n'y est pas, quelle que soit sa date. */
     private val activeLists: MutableSet<FilterListId> = ConcurrentHashMap.newKeySet()
 
@@ -65,7 +69,7 @@ class AdBlockImpl(
         if (!isStarted.compareAndSet(false, true)) return
         scope.launch(dispatchers.io) {
             // Lecture en échec : elle est retentée, et le moteur garde les sites déjà connus en attendant.
-            sitesStore.sites.asResource().collect { if (it is Resource.Success) engine.updateDisabledSites(it.data) }
+            sitesStore.sites.asResource().collect { if (it is Resource.Success) applyToEngine(it.data) }
         }
         scope.launch(dispatchers.io) {
             // Sous le verrou des mises à jour : un cache lu avant un téléchargement concurrent
@@ -73,6 +77,11 @@ class AdBlockImpl(
             refreshLock.withLock { loadCache() }
             cacheLoaded.complete(Unit)
         }
+    }
+
+    private fun applyToEngine(disabledSites: Set<String>) {
+        engine.updateDisabledSites(disabledSites)
+        appliedSites.value = disabledSites
     }
 
     override val areCachedListsLoaded: Boolean get() = cacheLoaded.isCompleted
@@ -108,13 +117,24 @@ class AdBlockImpl(
         val key = HostUtils.siteKeyOf(site) ?: return Resource.Error("Site invalide")
         return withContext(dispatchers.io) {
             try {
-                sitesStore.update { disabled -> if (isEnabled) disabled - key else disabled + key }
+                // Remis en route : le domaine parent coupé (`arte.tv` pour `www.arte.tv`) le garderait désactivé.
+                sitesStore.update { disabled ->
+                    if (isEnabled) disabled.filterNot { HostUtils.isCoveredBy(key, setOf(it)) }.toSet() else disabled + key
+                }
+                awaitApplied(key, isEnabled)
                 Resource.Success(Unit)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Resource.Error(e.message)
             }
+        }
+    }
+
+    /** Le stockage prévient le moteur de son côté : sans cette attente, une page rechargée garderait l'ancien réglage. */
+    private suspend fun awaitApplied(key: String, isEnabled: Boolean) {
+        withTimeoutOrNull(EngineWait.toMillis()) {
+            appliedSites.first { sites -> sites != null && HostUtils.isCoveredBy(key, sites) != isEnabled }
         }
     }
 
@@ -224,6 +244,9 @@ class AdBlockImpl(
 
         /** Attente maximale d'une page ouverte au démarrage : au-delà, mieux vaut l'ouvrir sans filtres que retarder l'écran. */
         private val CacheWait: Duration = Duration.ofMillis(300)
+
+        /** Attente maximale du moteur après un choix enregistré : elle ne sert que si le stockage devient illisible. */
+        private val EngineWait: Duration = Duration.ofSeconds(2)
 
         /**
          * Pauses entre deux essais après un échec (réseau pas encore prêt à l'allumage de la TV, serveur en panne), puis

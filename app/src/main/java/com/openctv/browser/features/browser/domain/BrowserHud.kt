@@ -83,6 +83,12 @@ sealed interface BrowserNotice {
     /** Fichier ou lien vers une autre application : rien ne s'ouvre, la page affichée ne change pas. */
     data class ContentRefused(val content: RefusedContent) : BrowserNotice
 
+    /** Le bloqueur a refusé une page publicitaire de [site], qui aurait remplacé la page. */
+    data class AdPopupRefused(val site: String) : BrowserNotice
+
+    /** Bloqueur remis ([isEnabled]) ou coupé pour [site] : la page est rechargée pour l'appliquer. */
+    data class AdBlockChanged(val isEnabled: Boolean, val site: String) : BrowserNotice
+
     /** Page HTTP affichée par exception : ne rien y saisir de sensible. */
     data object InsecureHttpShown : BrowserNotice
 

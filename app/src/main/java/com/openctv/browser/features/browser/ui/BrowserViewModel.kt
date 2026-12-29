@@ -21,6 +21,7 @@ import com.openctv.browser.core.webview.WebPageListener
 import com.openctv.browser.core.zoom.PageZoom
 import com.openctv.browser.core.zoom.PageZoomContract
 import com.openctv.browser.core.zoom.effectiveZoom
+import com.openctv.browser.features.bookmarks.domain.BookmarkUrl
 import com.openctv.browser.features.bookmarks.domain.BookmarksContract
 import com.openctv.browser.features.browser.domain.BackAction
 import com.openctv.browser.features.browser.domain.BrowserHud
@@ -44,7 +45,6 @@ import com.openctv.browser.features.browser.domain.PageUnderError
 import com.openctv.browser.features.browser.domain.RemoteKey
 import com.openctv.browser.features.browser.domain.RevealKeyGuard
 import com.openctv.browser.features.browser.domain.ToolbarState
-import com.openctv.browser.features.browser.domain.MenuWriteFailure
 import com.openctv.browser.features.browser.domain.backAction
 import com.openctv.browser.features.browser.domain.browserHudOf
 import com.openctv.browser.features.browser.domain.siteLabelOf
@@ -710,16 +710,35 @@ class BrowserViewModel(
     }
 
     /**
-     * Favori : retire la page courante si elle l'est déjà, sinon l'ajoute (titre = domaine). Un échec du
-     * stockage est signalé par [BrowserNotice.BookmarkFailed] ; l'étoile reste sur l'état réel.
+     * Favori, depuis la barre ou le menu : retire la page courante si le stockage dit qu'elle l'est déjà, sinon l'ajoute
+     * sous son titre. Un échec est signalé par [BrowserNotice.BookmarkFailed] ; l'étoile reste sur l'état réel.
      */
     fun toggleBookmark() {
         val url = _pageUrl.value
+        // Titre de la page que la WebView affiche : pas celui de l'adresse en attente ou en échec qui la recouvre.
+        val title = BookmarkUrl.titleOf(url, pageTitle = if (url == intactPageUrl) pageTitle else "")
         viewModelScope.launch {
             val current = bookmarks.isBookmarked(url).first { it !is Resource.Loading }
             val isAlreadyBookmarked = current is Resource.Success && current.data
-            val result = if (isAlreadyBookmarked) bookmarks.remove(url) else bookmarks.add(url, siteLabelOf(url))
+            val result = if (isAlreadyBookmarked) bookmarks.remove(url) else bookmarks.add(url, title)
             if (result is Resource.Error) showNotice(BrowserNotice.BookmarkFailed)
+        }
+    }
+
+    /**
+     * Le menu a coupé ou remis le bloqueur pour le site ([isEnabled]), et le moteur l'applique déjà. La page garde ce qui y a
+     * été bloqué ou masqué : elle est rechargée, le menu se ferme et un message le dit. En cas d'échec, rien d'autre qu'un message.
+     */
+    fun onAdBlockToggled(isEnabled: Boolean, result: Resource<Unit>) {
+        if (result is Resource.Error) return showNotice(BrowserNotice.AdBlockFailed)
+        closeMenu()
+        showNotice(BrowserNotice.AdBlockChanged(isEnabled, siteLabelOf(_pageUrl.value)))
+        // Adresse en attente sous son voile : elle arrivera avec le nouveau réglage, et recharger rendrait la page d'avant.
+        val isPageStillAwaited = _pageState.value.isVeiled && pendingNavigation != null
+        when {
+            isPageStillAwaited -> Unit
+            isPageDisplayed -> _commands.trySend(BrowserCommand.Reload)
+            else -> retry()
         }
     }
 
@@ -789,15 +808,6 @@ class BrowserViewModel(
             return ElementKeyAction.Ignore
         }
         return action
-    }
-
-    /** Le menu n'a pas pu enregistrer un choix : un message bref l'explique, sans prendre le focus. */
-    fun onMenuWriteFailed(failure: MenuWriteFailure) {
-        val notice = when (failure) {
-            MenuWriteFailure.AdBlock -> BrowserNotice.AdBlockFailed
-            MenuWriteFailure.Bookmark -> BrowserNotice.BookmarkFailed
-        }
-        showNotice(notice)
     }
 
     private fun showNotice(notice: BrowserNotice) {
@@ -1050,6 +1060,11 @@ class BrowserViewModel(
         if (!isPageDisplayed || !isExpectedByUser) return
         if (pendingNavigation != null) abandonNavigation(content.errorCause)
         if (isPageDisplayed) showNotice(BrowserNotice.ContentRefused(content))
+    }
+
+    /** La page n'a pas bougé, et une autre navigation en attente suit son cours. Rien à dire sous un écran d'erreur. */
+    override fun onAdPopupRefused(url: String) {
+        if (isPageDisplayed) showNotice(BrowserNotice.AdPopupRefused(siteLabelOf(url)))
     }
 
     override fun onUnverifiedCertificateAccepted(url: String) {
