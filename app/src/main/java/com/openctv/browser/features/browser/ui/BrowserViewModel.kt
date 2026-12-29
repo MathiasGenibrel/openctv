@@ -464,12 +464,17 @@ class BrowserViewModel(
     /**
      * Flèche Haut dans la page. Si elle ne peut plus défiler vers le haut ([canScrollUp] faux), elle
      * ouvre le mode interface. Renvoie `true` si l'événement est consommé (sinon la page le reçoit).
+     *
+     * Sur une erreur ou un avertissement, Haut remonte d'abord dans l'écran ([moveFocusUp], `false` sur sa première
+     * ligne) ; le défilement de la page cachée dessous ne compte pas.
      */
-    fun onDpadUp(canScrollUp: Boolean): Boolean {
+    fun onDpadUp(canScrollUp: Boolean, moveFocusUp: () -> Boolean = { false }): Boolean {
         val layers = _layers.value
-        val isPageMode = !layers.isInterfaceMode
-        val isAtTopOfPage = !canScrollUp
-        val shouldEnterInterface = isPageMode && isAtTopOfPage && !layers.isOverlayOpen
+        val isPageMode = !layers.isInterfaceMode && !layers.isOverlayOpen
+        if (!isPageMode) return false
+        val isErrorShown = _pageState.value is PageState.Error
+        if (isErrorShown && moveFocusUp()) return true
+        val shouldEnterInterface = isErrorShown || !canScrollUp
         if (shouldEnterInterface) enterInterfaceMode()
         return shouldEnterInterface
     }

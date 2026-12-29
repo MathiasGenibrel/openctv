@@ -37,8 +37,15 @@ fun interface PageKeyHandler {
  *
  * Les décisions reviennent au ViewModel ; ce fichier ne fait que traduire la touche et fournir l'état
  * de la WebView dont il a besoin (défilement possible, champ de saisie de la page focalisé).
+ *
+ * @param moveFocusUp remonte le focus d'une ligne dans l'écran d'erreur ou d'avertissement ; `false` s'il n'y a rien au-dessus.
  */
-internal fun BrowserViewModel.consumesKey(event: KeyEvent, webView: WebView, pageKeys: PageKeyHandler): Boolean {
+internal fun BrowserViewModel.consumesKey(
+    event: KeyEvent,
+    webView: WebView,
+    pageKeys: PageKeyHandler,
+    moveFocusUp: () -> Boolean = { false },
+): Boolean {
     // Interface masquée : la touche qui la réaffiche ne fait que ça jusqu'à son relâchement (ni déplacement ni clic
     // accidentel sous le pointeur ou sur la barre). Retour garde son rôle (BackHandler) ; toute touche relance le minuteur.
     if (onRemoteKey(event.toRemoteKey())) return true
@@ -61,7 +68,7 @@ internal fun BrowserViewModel.consumesKey(event: KeyEvent, webView: WebView, pag
     }
     if (isRemoteActionConsumed) return true
     return when (event.key) {
-        Key.DirectionUp -> onDpadUp(canScrollUp = webView.canScrollVertically(-1))
+        Key.DirectionUp -> onDpadUp(canScrollUp = webView.canScrollVertically(-1), moveFocusUp = moveFocusUp)
         Key.DirectionDown -> onDpadDown()
         Key.Menu -> onMenuKey()
         else -> false

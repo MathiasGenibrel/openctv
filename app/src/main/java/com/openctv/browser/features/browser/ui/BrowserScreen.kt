@@ -15,9 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -160,11 +162,15 @@ fun BrowserScreen(
     // (montée dans le decorView par DecorFullscreenPresenter) ; seul le mode immersif suit son état ici.
     // `onFocusChanged` agrège l'état des premiers focusTarget en dessous : aucun `focusGroup()` ici, il ajouterait un
     // focusTarget conteneur que des `focusProperties` d'un parent pourraient rendre focalisable (cf. conventions, Retour).
+    val focusManager = LocalFocusManager.current
     val rootModifier = modifier
         .fillMaxSize()
         .onFocusChanged { focus.hasFocus = it.hasFocus }
         // Page morte, pas encore remplacée (un cadre) : la touche est avalée, personne ne peut la recevoir.
-        .onPreviewKeyEvent { event -> webView.isRendererGone || viewModel.consumesKey(event, webView, pageKeys) }
+        .onPreviewKeyEvent { event ->
+            webView.isRendererGone ||
+                viewModel.consumesKey(event, webView, pageKeys, moveFocusUp = { focusManager.moveFocus(FocusDirection.Up) })
+        }
     Box(rootModifier) {
         BrowserContent(
             pageState = pageState,

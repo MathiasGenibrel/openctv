@@ -127,7 +127,7 @@ private fun stepFrame(
 ) {
     if (webView.isRendererGone) return
     val controller = session.controller
-    val canScrollUp = webView.canScrollVertically(-1)
+    val canScrollUp = webView.canScrollUp
     val moved = controller.step(now, canScrollUp)
     val hasScrolled = controller.scrollDx != 0 || controller.scrollDy != 0
     // Défilement en pixels de l'écran, ramené par la vue au zoom de la page.

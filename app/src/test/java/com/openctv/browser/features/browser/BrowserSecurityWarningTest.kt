@@ -60,6 +60,45 @@ class BrowserSecurityWarningTest {
     }
 
     @Test
+    fun `Given a warning with its options open When the user presses Up Then the focus moves up inside the warning first`() = runTest {
+        val viewModel = viewModel(httpUrl)
+        viewModel.onWebViewReady()
+        viewModel.toggleWarningOptions()
+
+        // Une ligne au-dessus (la case « Toujours autoriser ») : le focus y va, la barre reste fermée.
+        assertThat(viewModel.onDpadUp(canScrollUp = false, moveFocusUp = { true })).isTrue()
+        assertThat(viewModel.layers.value.isInterfaceMode).isFalse()
+
+        // Première ligne de l'avertissement : Haut ouvre la barre.
+        assertThat(viewModel.onDpadUp(canScrollUp = false, moveFocusUp = { false })).isTrue()
+        assertThat(viewModel.layers.value.isInterfaceMode).isTrue()
+    }
+
+    @Test
+    fun `Given a warning over a scrolled page When the user presses Up on its first row Then the address bar opens`() = runTest {
+        val viewModel = viewModel(httpUrl)
+        viewModel.onWebViewReady()
+
+        val isConsumed = viewModel.onDpadUp(canScrollUp = true, moveFocusUp = { false })
+
+        assertThat(isConsumed).isTrue()
+        assertThat(viewModel.layers.value.isInterfaceMode).isTrue()
+    }
+
+    @Test
+    fun `Given the address input open over a warning When the user presses Up Then the key is left to the input`() = runTest {
+        val viewModel = viewModel(httpUrl)
+        viewModel.onWebViewReady()
+        viewModel.openAddressInput()
+        var isFocusMoved = false
+
+        val isConsumed = viewModel.onDpadUp(canScrollUp = false, moveFocusUp = { isFocusMoved = true; true })
+
+        assertThat(isConsumed).isFalse()
+        assertThat(isFocusMoved).isFalse()
+    }
+
+    @Test
     fun `Given an http host allowed When the screen opens Then the page loads without warning`() = runTest {
         val viewModel = viewModel(httpUrl, FakeSecurityExceptions(SiteException.Http("192.168.1.10")))
         viewModel.onWebViewReady()

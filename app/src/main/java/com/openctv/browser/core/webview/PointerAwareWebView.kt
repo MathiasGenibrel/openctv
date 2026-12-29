@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.PointerIcon
 import android.view.View
 import android.webkit.WebView
@@ -99,15 +100,89 @@ class PointerAwareWebView(context: Context) : WebView(context) {
     /** Coordonnée [onScreen] (pixels de l'écran, depuis le coin haut gauche de la page) dans la vue agrandie par le zoom. */
     fun toViewCoordinate(onScreen: Float): Float = onScreen / pageScale
 
-    /** Défile de ([dx], [dy]) pixels de l'écran : la vue, agrandie par le zoom de la page, défile d'autant de fois plus. */
+    private val innerScroll = InnerScroll()
+
+    /** Dernier survol reçu, en pixels de l'écran (le zoom peut changer entre-temps) ; `null` : pas encore, on vise le centre. */
+    private var pointerX: Float? = null
+    private var pointerY: Float? = null
+
+    /** Hauteur visée en faisant descendre la zone interne, en pixels de l'écran : la même la fera remonter. */
+    private var lastDownAimY: Float? = null
+
+    /** La page, ou la zone interne qu'on a fait descendre ([InnerScroll]), peut encore remonter. */
+    val canScrollUp: Boolean
+        get() = (canScrollVertically(-1) && !innerScroll.isPageLocked) || innerScroll.canScrollUp(scrollY)
+
+    /**
+     * Un pas de défilement au bord de l'écran, de ([dx], [dy]) pixels de l'écran : la vue, agrandie par le zoom de la page,
+     * défile d'autant de fois plus. La page d'abord ; dans un sens où elle ne défile pas ou plus, la zone interne sous le
+     * pointeur ([InnerScroll]).
+     */
     fun scrollByOnScreen(dx: Int, dy: Int) {
-        scrollBy((dx / pageScale).roundToInt(), (dy / pageScale).roundToInt())
+        val now = SystemClock.uptimeMillis()
+        val isPageMovingX = dx != 0 && canScrollHorizontally(dx)
+        val isPageMovingY = dy != 0 && innerScroll.goesToPage(canScrollVertically(dy), scrollY, now)
+        val pageDx = if (isPageMovingX) dx else 0
+        val pageDy = if (isPageMovingY) dy else 0
+        if (isPageMovingX || isPageMovingY) scrollBy(toViewPixels(pageDx), toViewPixels(pageDy))
+        if (dx != pageDx || dy != pageDy) scrollUnderPointer(dx - pageDx, dy - pageDy, now)
     }
 
-    /** Défile d'un écran vers [direction] : un écran = la hauteur affichée (la vue est plus haute que l'écran sous zoom). */
+    /**
+     * Défile d'un écran vers [direction] : un écran = la hauteur affichée (la vue est plus haute que l'écran sous zoom).
+     * À la molette, donc comme sur un ordinateur : la zone sous le pointeur, sinon la page.
+     */
     fun scrollOneScreen(direction: ScrollDirection) {
         val visibleHeightOnScreen = (height * pageScale).roundToInt()
-        scrollByOnScreen(0, pageScrollPixels(visibleHeightOnScreen, direction))
+        scrollUnderPointer(0, pageScrollPixels(visibleHeightOnScreen, direction), SystemClock.uptimeMillis())
+    }
+
+    /** Molette de ([dx], [dy]) pixels de l'écran au point du pointeur. */
+    private fun scrollUnderPointer(dx: Int, dy: Int, now: Long) {
+        val x = pointerX?.let(::toViewCoordinate) ?: (width / 2f)
+        val y = pointerY?.let(::toViewCoordinate) ?: (height / 2f)
+        val shift = AIM_SHIFT_DP * resources.displayMetrics.density
+        val isGoingBackUp = dy < 0 && innerScroll.canScrollUp(scrollY)
+        val aimY = lastDownAimY?.takeIf { isGoingBackUp }?.let(::toViewCoordinate) ?: InnerScroll.aim(y, height)
+        if (dy > 0) lastDownAimY = aimY * pageScale
+        if (dy != 0) innerScroll.onWheelSent(toViewPixels(dy), scrollY, now)
+        sendWheel(
+            x = if (dx != 0) InnerScroll.aim(x, width) else InnerScroll.aimAcross(x, width, shift, now),
+            y = if (dy != 0) aimY else InnerScroll.aimAcross(y, height, shift, now),
+            dx = dx / pageScale,
+            dy = dy / pageScale,
+        )
+    }
+
+    private fun toViewPixels(onScreen: Int): Int = (onScreen / pageScale).roundToInt()
+
+    /** Nouvelle page dans cette vue ([SecureWebViewClient]) : ses zones internes n'ont pas encore défilé. */
+    internal fun onNewPage() {
+        innerScroll.reset()
+        lastDownAimY = null
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE) {
+            pointerX = event.x * pageScale
+            pointerY = event.y * pageScale
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    /**
+     * Appelé par le moteur quand la page défile vraiment, et quand il n'a rien trouvé à faire défiler : la page est alors
+     * déjà au bout, ou verrouillée.
+     */
+    override fun overScrollBy(
+        deltaX: Int, deltaY: Int, scrollX: Int, scrollY: Int, scrollRangeX: Int, scrollRangeY: Int,
+        maxOverScrollX: Int, maxOverScrollY: Int, isTouchEvent: Boolean,
+    ): Boolean {
+        val isPageAtTheEnd = if (deltaY < 0) scrollY <= 0 else scrollY >= scrollRangeY
+        if (isPageAtTheEnd || innerScroll.isPageLocked) innerScroll.onEndReached(deltaY, SystemClock.uptimeMillis())
+        return super.overScrollBy(
+            deltaX, deltaY, scrollX, scrollY, scrollRangeX, scrollRangeY, maxOverScrollX, maxOverScrollY, isTouchEvent,
+        )
     }
 
     /**
@@ -163,5 +238,10 @@ class PointerAwareWebView(context: Context) : WebView(context) {
         icon == handIcon -> PointerKind.Clickable
         icon == textIcon || icon == verticalTextIcon -> PointerKind.Text
         else -> PointerKind.Default
+    }
+
+    private companion object {
+        /** Au-delà des 10 px CSS en deçà desquels Chromium garde la molette sur la même zone. */
+        const val AIM_SHIFT_DP = 14f
     }
 }
