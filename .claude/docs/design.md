@@ -184,10 +184,12 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
   - **Réglages / Effacer les données** `95:3271` : panneau latéral 380 dp, titre « Effacer les données », sous-titre
     « Sur cette TV uniquement », cases (`check_box` / `check_box_outline_blank`, `primary`) cochées par défaut :
     Historique (« N pages »), Recherches récentes (« N recherches »), Cookies et données de sites (« Vous serez
-    déconnecté des sites »), Cache (« Images et fichiers temporaires ») ; note « Favoris, réglages, exceptions de
-    sécurité et zooms sont conservés. » ; bouton outline `error` « Effacer les données » (icône `delete_sweep`) ;
+    déconnecté des sites · vide aussi le cache »), Cache (« Images et fichiers temporaires ») ; note « Favoris, réglages et
+    choix par site sont conservés, avec le nom de ces sites : exceptions de sécurité, zoom, navigation par éléments,
+    bloqueur coupé. » ; bouton outline `error` « Effacer les données » (icône `delete_sweep`) ;
     aide « OK pour cocher · Retour pour revenir aux réglages ». Focus initial : première case.
-  - **Confirmation** `95:3593` : snackbar « Données de navigation effacées », focus rendu à la ligne des Réglages.
+  - **Confirmation** `95:3593` : snackbar « Données de navigation effacées », focus rendu à la ligne des Réglages. Moteur trop
+    ancien pour effacer les service workers : le message dit ce qui reste.
 - **Recherche / Saisie** `6-3725` : barre (retour, texte saisi, effacer) bord `primary` quand le champ a le focus, liste de
   suggestions `surfaceContainer` (favori = étoile « Favori · ouvrir », recherche récente = horloge), clavier
   système en bas.

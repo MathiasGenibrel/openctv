@@ -64,6 +64,9 @@ data class SettingsUiState(
 sealed interface ClearOutcome {
     data object Done : ClearOutcome
 
+    /** Tout ce qui était coché est effacé, sauf les service workers des sites (moteur trop ancien). */
+    data object DoneExceptServiceWorkers : ClearOutcome
+
     /** Ces catégories n'ont pas pu être effacées ; les autres l'ont été. */
     data class Failed(val steps: Set<ClearDataStep>) : ClearOutcome
 }
@@ -167,7 +170,11 @@ class SettingsViewModel(
         clearing.update { it.copy(isClearing = true, outcome = null) }
         viewModelScope.launch {
             val result = clearBrowsingData(selection)
-            val outcome = if (result.isSuccess) ClearOutcome.Done else ClearOutcome.Failed(result.failed)
+            val outcome = when {
+                result.failed.isNotEmpty() -> ClearOutcome.Failed(result.failed)
+                result.areServiceWorkersKept -> ClearOutcome.DoneExceptServiceWorkers
+                else -> ClearOutcome.Done
+            }
             clearing.update { it.copy(isClearing = false, outcome = outcome) }
             // Ne ferme que le panneau « Effacer » : s'il a été fermé (Retour) et un autre ouvert entre-temps, celui-ci reste.
             openPanel.compareAndSet(SettingsPanel.ClearData, null)

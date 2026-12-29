@@ -8,6 +8,9 @@ import android.webkit.WebResourceResponse
  * Le bloqueur de pubs s'y branche (`features/adblock`).
  */
 fun interface RequestInterceptor {
-    /** [pageUrl] est l'URL de la page courante, mémorisée côté thread principal. */
+    /** [pageUrl] est l'URL de la page à laquelle la requête appartient (cf. [RequestPage]). */
     fun intercept(requestUrl: String, pageUrl: String?, isMainFrame: Boolean): WebResourceResponse?
+
+    /** L'utilisateur a coupé le filtrage pour le site de [pageUrl] (cf. [SecureServiceWorkerClient]). */
+    fun isDisabledFor(pageUrl: String): Boolean = false
 }

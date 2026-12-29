@@ -166,7 +166,9 @@ private fun LoadingContent(site: String) {
 
 @Composable
 private fun ErrorContent(state: PageState.Error, onRetry: () -> Unit, onHome: () -> Unit, retryFocus: FocusRequester) {
-    LaunchedEffect(Unit) { retryFocus.requestFocus() }
+    // Sans « Réessayer », c'est « Accueil » qui porte le focus de l'écran.
+    val isRetryShown = state.cause.isRetryUseful
+    LaunchedEffect(isRetryShown) { retryFocus.requestFocus() }
 
     Box(Modifier.fillMaxSize().background(OpenCtvColors.Surface), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(48.dp)) {
@@ -198,10 +200,16 @@ private fun ErrorContent(state: PageState.Error, onRetry: () -> Unit, onHome: ()
             )
             Spacer(Modifier.height(32.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                OpenCtvButton(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) {
-                    Text(stringResource(R.string.browser_error_retry))
+                if (isRetryShown) {
+                    OpenCtvButton(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) {
+                        Text(stringResource(R.string.browser_error_retry))
+                    }
                 }
-                OpenCtvButton(onClick = onHome, style = OpenCtvButtonStyle.Tonal) {
+                OpenCtvButton(
+                    onClick = onHome,
+                    modifier = if (isRetryShown) Modifier else Modifier.focusRequester(retryFocus),
+                    style = if (isRetryShown) OpenCtvButtonStyle.Tonal else OpenCtvButtonStyle.Filled,
+                ) {
                     Text(stringResource(R.string.browser_error_home))
                 }
             }
@@ -209,10 +217,16 @@ private fun ErrorContent(state: PageState.Error, onRetry: () -> Unit, onHome: ()
     }
 }
 
-/** « Impossible d'atteindre » serait faux pour une page qui s'est arrêtée alors qu'elle était affichée. */
+/** Réessayer un fichier ou un lien vers une autre application donnerait toujours le même refus. */
+private val LoadErrorCause.isRetryUseful: Boolean
+    get() = this != LoadErrorCause.FileNotSupported && this != LoadErrorCause.LinkNotSupported
+
+/** « Impossible d'atteindre » serait faux pour une page qui s'est arrêtée alors qu'elle était affichée, ou un fichier. */
 @Composable
 private fun errorTitle(state: PageState.Error): String = when (state.cause) {
     LoadErrorCause.RendererGone -> stringResource(R.string.browser_error_stopped_title)
+    LoadErrorCause.FileNotSupported -> stringResource(R.string.browser_error_file_title)
+    LoadErrorCause.LinkNotSupported -> stringResource(R.string.browser_error_link_title)
     else -> stringResource(R.string.browser_error_title, state.site)
 }
 
@@ -221,6 +235,8 @@ private fun errorMessageRes(cause: LoadErrorCause): Int = when (cause) {
     LoadErrorCause.InvalidCertificate -> R.string.browser_error_certificate
     LoadErrorCause.Unknown -> R.string.browser_error_unknown
     LoadErrorCause.RendererGone -> R.string.browser_error_stopped
+    LoadErrorCause.FileNotSupported -> R.string.browser_error_file
+    LoadErrorCause.LinkNotSupported -> R.string.browser_error_link
 }
 
 @Preview(device = Devices.TV_1080p)

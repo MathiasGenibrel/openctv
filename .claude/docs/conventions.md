@@ -88,14 +88,34 @@ single<BookmarksContract> { BookmarksImpl(get()) }
   d'écran n'affichent que leur en-tête. Tout parent qui rattache la WebView doit conserver ces `layoutParams`.
 - **Effacement des données** (`WebDataContract`) : `WebViewDataCleaner` reste un adaptateur mince (appels du moteur
   seulement) ; l'orchestration (catégories indépendantes, échecs listés, effacement non annulable une fois lancé)
-  vit dans `ClearBrowsingData`, testé en JUnit.
+  vit dans `ClearBrowsingData`, testé en JUnit. « Cookies et données de sites » = `WebStorageCompat.deleteBrowsingData`
+  (`DELETE_BROWSING_DATA`), seule API qui efface aussi service workers et Cache Storage ; elle vide aussi le cache HTTP.
+  Moteur trop ancien : repli sur `WebStorage.deleteAllData`, qui les laisse, et le résultat
+  (`SiteDataErasure.ServiceWorkersKept`) change le message affiché. **Ne jamais annoncer « effacé » ce qui reste.** Les
+  choix par site (exceptions, zooms, mode éléments, bloqueur coupé) sont conservés, et la note de l'écran le dit.
+- **À quelle page appartient une requête** : `RequestPage` (Kotlin pur, testé), jamais l'adresse d'`onPageStarted` seule. Le
+  moteur poste `onPageStarted` sur le thread principal alors que les premières ressources sont déjà demandées sur un thread
+  de fond : la page **demandée** fait foi pour les requêtes dont le `Referer` porte son hôte, la page affichée pour les
+  autres. Le `Referer` seul ne suffit pas : pour une ressource d'un cadre ou d'une feuille de style tiers, c'est le tiers.
+- **Service workers** : hors de toute WebView, donc verrouillés à part et une seule fois par la fabrique
+  (`ServiceWorkerControllerCompat`), avec le même bloqueur (`SecureServiceWorkerClient`). Le moteur ne dit pas quelle page
+  ils servent : le site vient du `Referer`, sinon de la page affichée. Règle la plus sûre pour un site où l'utilisateur a
+  coupé le bloqueur : la requête **passe** s'il est coupé pour l'un des deux, ou si aucun n'est connu (une publicité de trop
+  plutôt qu'un site cassé).
+- **Fichiers et liens vers une autre application** (`RefusedContent`) : rien n'est téléchargé ni lancé. Le moteur n'envoie
+  ni page ni erreur pour un téléchargement : sans l'écouteur posé par la fabrique, le chargement ne finirait jamais.
+  `BrowserViewModel.onContentRefused` garde ou rend la page affichée avec un message bref ; l'écran d'erreur ne sert que
+  s'il n'y a aucune page où revenir. Une page qui tente seule d'ouvrir une application (sans geste) ne dit rien. Le moteur
+  annonce toujours une redirection sans geste : `SecureWebViewClient` retient celui du lien cliqué au départ.
 - **SSL** : `onReceivedSslError` annule (`cancel()`) par défaut. `proceed()` seulement si `SslErrorPolicy.shouldProceed`
   le décide : erreur de la **page principale**, et exception (`SiteException.Certificate`) accordée par l'utilisateur
   pour **cet hôte exact + cette empreinte SHA-256**. Jamais pour une sous-ressource, jamais sans empreinte lisible.
 - **HTTP** : la page principale en `http://` est remplacée par un avertissement (`WebNavigationPolicy.navigationOf`,
   appliqué au `load` du ViewModel et dans `shouldOverrideUrlLoading`), sauf exception `SiteException.Http`. Chaque page
   principale affichée est **revérifiée** à `onPageStarted` / `onPageFinished` (`PageSecurityGuard.checkShownPage`) :
-  historique, rechargement et POST ne passent pas par `shouldOverrideUrlLoading`.
+  historique, rechargement et POST ne passent pas par `shouldOverrideUrlLoading`. Cette vérification arrive après la réponse
+  du serveur : `shouldInterceptRequest` répond donc à leur place par une page vide, pour qu'aucun formulaire ne parte en
+  clair avant l'avertissement. Limite : une redirection 307/308 d'un POST vers `http://` ne repasse pas par là.
 - **Décisions SSL retenues par le moteur** : après un `proceed()`, Chromium ne rappelle plus `onReceivedSslError` pour
   ce couple hôte + certificat, même dans une autre WebView. La fabrique appelle donc `clearSslPreferences()` à chaque
   création, et `PageSecurityGuard` retient les certificats acceptés (badge maintenu, rechargement si l'exception a été

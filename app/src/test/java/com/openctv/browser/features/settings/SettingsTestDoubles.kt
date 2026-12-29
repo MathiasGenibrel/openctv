@@ -2,6 +2,7 @@ package com.openctv.browser.features.settings
 
 import com.openctv.browser.core.common.DispatcherProvider
 import com.openctv.browser.core.common.Resource
+import com.openctv.browser.core.webview.SiteDataErasure
 import com.openctv.browser.core.webview.WebDataContract
 import com.openctv.browser.features.history.domain.HistoryContract
 import com.openctv.browser.features.history.domain.HistoryEntry
@@ -53,20 +54,21 @@ class FakeRecentSearches(vararg queries: String) : RecentSearchesContract {
 
 /**
  * Données du moteur WebView : `true` tant qu'elles sont là, `false` une fois effacées. [siteDataGate] non nul : l'effacement
- * des données de sites attend qu'il soit complété (effacement en cours).
+ * des données de sites attend qu'il soit complété (effacement en cours). [siteDataErasure] : portée annoncée par le moteur.
  */
 class FakeWebData : WebDataContract {
     var hasSiteData = true
     var hasCache = true
+    var siteDataErasure = SiteDataErasure.Complete
     var siteDataFailure: String? = null
     var cacheFailure: String? = null
     var siteDataGate: CompletableDeferred<Unit>? = null
 
-    override suspend fun clearSiteData(): Resource<Unit> {
+    override suspend fun clearSiteData(): Resource<SiteDataErasure> {
         siteDataGate?.await()
         siteDataFailure?.let { return Resource.Error(it) }
         hasSiteData = false
-        return Resource.Success(Unit)
+        return Resource.Success(siteDataErasure)
     }
 
     override suspend fun clearCache(): Resource<Unit> {

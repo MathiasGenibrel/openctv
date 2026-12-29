@@ -1,6 +1,7 @@
 package com.openctv.browser.features.settings.domain
 
 import com.openctv.browser.core.common.Resource
+import com.openctv.browser.core.webview.SiteDataErasure
 import com.openctv.browser.core.webview.WebDataContract
 import com.openctv.browser.features.history.domain.HistoryContract
 import com.openctv.browser.features.search.domain.RecentSearchesContract
@@ -23,9 +24,12 @@ data class ClearDataSelection(val steps: Set<ClearDataStep> = ClearDataStep.entr
         copy(steps = if (step in steps) steps - step else steps + step)
 }
 
-/** Catégories dont l'effacement a échoué (celles qui ont réussi sont bel et bien effacées). */
-data class ClearDataResult(val failed: Set<ClearDataStep>) {
-    val isSuccess: Boolean get() = failed.isEmpty()
+/**
+ * Catégories dont l'effacement a échoué (celles qui ont réussi sont bel et bien effacées). [areServiceWorkersKept] : les
+ * données de sites sont effacées, sauf les service workers, que le moteur de cette TV ne sait pas effacer.
+ */
+data class ClearDataResult(val failed: Set<ClearDataStep>, val areServiceWorkersKept: Boolean = false) {
+    val isSuccess: Boolean get() = failed.isEmpty() && !areServiceWorkersKept
 }
 
 /** Nombre d'éléments des catégories qui se comptent, `null` tant que (ou si) la catégorie n'est pas lisible. */
@@ -35,8 +39,8 @@ data class ClearDataCounts(val history: Int? = null, val recentSearches: Int? = 
  * Efface les données de navigation choisies. Chaque catégorie est indépendante : l'échec de l'une n'empêche pas les
  * autres, et le résultat dit lesquelles ont échoué.
  *
- * Ne touche jamais aux favoris, aux réglages, aux exceptions de sécurité ni aux zooms par site : aucun de ces contrats
- * n'est connu d'ici. Seule exception voulue : la dernière page mémorisée (« Reprendre la dernière page ») fait partie
+ * Ne touche jamais aux favoris, aux réglages ni aux choix par site (exceptions de sécurité, zooms, mode éléments, bloqueur
+ * coupé) : aucun de ces contrats n'est connu d'ici. Ils gardent le nom des sites concernés, et l'écran le dit. Seule exception voulue : la dernière page mémorisée (« Reprendre la dernière page ») fait partie
  * de l'historique, elle est oubliée avec lui.
  *
  * Un effacement lancé va jusqu'au bout, même si l'écran qui l'a demandé est quitté entre-temps : l'utilisateur qui a
@@ -57,14 +61,15 @@ class ClearBrowsingData(
     }
 
     suspend operator fun invoke(selection: ClearDataSelection): ClearDataResult = withContext(NonCancellable) {
-        val failed = ClearDataStep.entries
-            .filter { it in selection }
-            .filter { step -> run(step) is Resource.Error }
-            .toSet()
-        ClearDataResult(failed)
+        val results = ClearDataStep.entries.filter { it in selection }.associateWith { run(it) }
+        val siteData = results[ClearDataStep.SiteData] as? Resource.Success
+        ClearDataResult(
+            failed = results.filterValues { it is Resource.Error }.keys,
+            areServiceWorkersKept = siteData?.data == SiteDataErasure.ServiceWorkersKept,
+        )
     }
 
-    private suspend fun run(step: ClearDataStep): Resource<Unit> = when (step) {
+    private suspend fun run(step: ClearDataStep): Resource<*> = when (step) {
         ClearDataStep.History -> clearHistory()
         ClearDataStep.RecentSearches -> recentSearches.clear()
         ClearDataStep.SiteData -> webData.clearSiteData()

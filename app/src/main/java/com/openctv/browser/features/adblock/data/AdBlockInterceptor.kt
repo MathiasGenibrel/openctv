@@ -30,6 +30,8 @@ class AdBlockInterceptor(
         if (pageUrl != null) counter.increment(pageUrl)
         return emptyResponse()
     }
+
+    override fun isDisabledFor(pageUrl: String): Boolean = !engine.isEnabledForSite(pageUrl)
 }
 
 /** Corps partagé ; la réponse et son flux restent neufs à chaque blocage (le flux est consommé par la WebView). */

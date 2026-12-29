@@ -223,6 +223,7 @@ private const val OutcomeDurationMillis = 4_000L
 @Composable
 private fun clearOutcomeMessage(outcome: ClearOutcome): String = when (outcome) {
     ClearOutcome.Done -> stringResource(R.string.settings_clear_data_done)
+    ClearOutcome.DoneExceptServiceWorkers -> stringResource(R.string.settings_clear_data_partial)
     is ClearOutcome.Failed -> {
         val names = outcome.steps.map { stringResource(it.labelRes()).lowercase() }
         stringResource(R.string.settings_clear_data_failed, names.joinToString(", "))

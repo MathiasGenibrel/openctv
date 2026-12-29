@@ -25,6 +25,10 @@
     <string name="browser_error_unknown">La page n\'a pas pu être chargée.</string>
     <string name="browser_error_stopped_title">La page a cessé de fonctionner</string>
     <string name="browser_error_stopped">Elle est sans doute trop lourde pour la TV. Réessayez, ou revenez à l\'accueil.</string>
+    <string name="browser_error_file_title">Ce fichier ne peut pas être ouvert sur la TV</string>
+    <string name="browser_error_file">OpenCTV affiche des pages web et ne télécharge pas de fichiers (PDF, archives…).</string>
+    <string name="browser_error_link_title">Cette adresse ne peut pas être ouverte sur la TV</string>
+    <string name="browser_error_link">Elle mène à une autre application : OpenCTV n\'affiche que des pages web.</string>
     <string name="browser_error_retry">Réessayer</string>
     <string name="browser_error_home">Accueil</string>
     <string name="browser_toolbar_back">Page précédente</string>
@@ -41,6 +45,8 @@
     <string name="browser_notice_bookmark_failed">Le favori n\'a pas pu être enregistré.</string>
     <string name="browser_notice_adblock_failed">Le réglage du bloqueur n\'a pas pu être enregistré.</string>
     <string name="browser_notice_setting_failed">Le réglage n\'a pas pu être enregistré.</string>
+    <string name="browser_notice_file_refused">Ce fichier ne peut pas être ouvert sur la TV : OpenCTV ne télécharge rien.</string>
+    <string name="browser_notice_link_refused">Ce lien ne peut pas être ouvert sur la TV.</string>
     <string name="browser_menu_title">Menu</string>
     <string name="browser_menu_ad_block">Bloqueur de pubs</string>
     <plurals name="browser_menu_ad_block_count">
@@ -192,7 +198,7 @@
     <string name="settings_clear_data_history">Historique</string>
     <string name="settings_clear_data_recent_searches">Recherches récentes</string>
     <string name="settings_clear_data_site_data">Cookies et données de sites</string>
-    <string name="settings_clear_data_site_data_hint">Vous serez déconnecté des sites</string>
+    <string name="settings_clear_data_site_data_hint">Vous serez déconnecté des sites · vide aussi le cache</string>
     <string name="settings_clear_data_cache">Cache</string>
     <string name="settings_clear_data_cache_hint">Images et fichiers temporaires</string>
     <plurals name="settings_clear_data_pages">
@@ -203,10 +209,11 @@
         <item quantity="one">%d recherche</item>
         <item quantity="other">%d recherches</item>
     </plurals>
-    <string name="settings_clear_data_note">Favoris, réglages, exceptions de sécurité et zooms sont conservés.</string>
+    <string name="settings_clear_data_note">Favoris, réglages et choix par site sont conservés, avec le nom de ces sites : exceptions de sécurité, zoom, navigation par éléments, bloqueur coupé.</string>
     <string name="settings_clear_data_action">Effacer les données</string>
     <string name="settings_clear_data_help">OK pour cocher · Retour pour revenir aux réglages</string>
     <string name="settings_clear_data_done">Données de navigation effacées</string>
+    <string name="settings_clear_data_partial">Données effacées, sauf les copies hors connexion de certains sites : mettez à jour Android System WebView.</string>
     <string name="settings_clear_data_failed">Impossible d\'effacer : %1$s</string>
     <string name="search_back">Retour</string>
     <string name="search_clear">Effacer la saisie</string>

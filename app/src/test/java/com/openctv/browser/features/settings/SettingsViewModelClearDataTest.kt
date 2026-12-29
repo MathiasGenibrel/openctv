@@ -3,6 +3,7 @@ package com.openctv.browser.features.settings
 import com.google.common.truth.Truth.assertThat
 import com.openctv.browser.core.common.TestDispatcherProvider
 import com.openctv.browser.core.security.SiteException
+import com.openctv.browser.core.webview.SiteDataErasure
 import com.openctv.browser.core.zoom.PageZoom
 import com.openctv.browser.core.zoom.SiteZoom
 import com.openctv.browser.features.browser.FakeBookmarks
@@ -167,6 +168,21 @@ class SettingsViewModelClearDataTest {
         assertThat(viewModel.uiState.value.clearOutcome).isEqualTo(ClearOutcome.Failed(setOf(ClearDataStep.Cache)))
         assertThat(history.entries.value).isEmpty()
         assertThat(webData.hasSiteData).isFalse()
+        assertThat(viewModel.uiState.value.openPanel).isNull()
+    }
+
+    @Test
+    fun `Given an engine too old to erase service workers When the user clears Then the message does not claim everything is erased`() = runTest {
+        // Given
+        webData.siteDataErasure = SiteDataErasure.ServiceWorkersKept
+        val viewModel = viewModel()
+        viewModel.open(SettingsPanel.ClearData)
+
+        // When
+        viewModel.clearData()
+
+        // Then
+        assertThat(viewModel.uiState.value.clearOutcome).isEqualTo(ClearOutcome.DoneExceptServiceWorkers)
         assertThat(viewModel.uiState.value.openPanel).isNull()
     }
 

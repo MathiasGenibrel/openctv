@@ -14,6 +14,13 @@ interface WebPageListener {
     fun onLoadError(error: WebLoadError)
 
     /**
+     * La page demandée est un fichier ou un lien vers une autre application : elle ne viendra pas, et aucun autre événement
+     * ne le dira. [hasGesture] : l'utilisateur a cliqué, sur ce lien ou sur une adresse qui y redirige (une page tente
+     * parfois d'ouvrir une application seule).
+     */
+    fun onContentRefused(content: RefusedContent, hasGesture: Boolean)
+
+    /**
      * La page principale [url] s'affiche malgré un certificat invalide, parce que l'utilisateur a accordé une
      * exception pour cet hôte et ce certificat : la barre d'outils doit le dire.
      */
