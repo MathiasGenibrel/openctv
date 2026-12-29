@@ -65,9 +65,9 @@ class BookmarksImplTest {
         }
 
     @Test
-    fun `Given arte tv already bookmarked When the user adds it again with another spelling Then the same key is inserted so no duplicate exists`() =
+    fun `Given no favorite When the user adds arte tv typed with capitals and a trailing slash Then its normalized url is stored`() =
         runTest {
-            coEvery { dao.insert(any()) } returns Unit
+            coEvery { dao.getAll() } returns emptyList()
 
             val result = repository().add("HTTPS://Arte.tv/", "Arte")
 

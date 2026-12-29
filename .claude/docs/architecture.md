@@ -4,32 +4,38 @@
 
 ```
 app/src/main/java/com/openctv/browser/
-  core/                      # transverse : network, database, designsystem, di, common
+  core/                      # transverse : détail dans « Carte du code »
   features/
     <feature>/
-      data/                  # dto, mapper, dao, <Feature>Contract + <Feature>Impl
-      domain/                # modèles, use cases
+      data/                  # <Feature>Impl, dao, entités, mappers, sources réseau
+      domain/                # <Feature>Contract, modèles, règles et use cases
       ui/                    # écrans Compose, composants, <Feature>ViewModel
-      di/                    # module DI de la feature
+      di/                    # module Koin de la feature
 ```
 
 ### Règles
-- Une **feature** = un dossier autonome (`data / domain / ui`, + son module DI).
+- Une **feature** = un dossier autonome, avec les seules couches dont elle a besoin : `home`, `browser` et `cursor` n'ont ni
+  `data/` ni `di/`, `adblock` et `bookmarks` n'ont pas d'`ui/`.
 - Le transverse (réseau, base, design system, utilitaires, DI racine) vit dans `core/`.
-- **Aucune dépendance directe entre features** : passer par `core/` ou par le domaine.
+- **D'une autre feature, on n'importe que son `domain/`** (contrat, modèles), jamais `data/` ni `ui/` ; sinon, passer par
+  `core/`. C'est pour cela que le contrat est dans `domain/`.
 - Une tâche touche idéalement **un seul** dossier de feature.
 
 ## Repositories
-Pattern contract obligatoire pour tout nouveau repository : interface `*Contract` + `*Impl`,
-câblés dans un module Koin.
+Pattern contract obligatoire pour tout nouveau repository : interface `*Contract` dans `domain/`, `*Impl` dans `data/`,
+câblés dans le module Koin de la feature. Dans `core/`, qui n'a pas ces sous-dossiers, les deux sont côte à côte (`core/zoom`,
+`core/security`, `core/navmode`).
 
 ## Injection
-`MainActivity` est la **racine de composition** : elle seule résout les contrats Koin et construit les
-ViewModels (`viewModel { … }` dans la portée de la destination). Les écrans reçoivent leur ViewModel en
-paramètre ; aucune feature n'appelle Koin (`KoinPlatform`, `get()`) directement.
+`MainActivity` est la **racine de composition** : elle seule construit les ViewModels (`viewModel { … }` dans la portée de la
+destination), avec les contrats qu'elle résout par Koin (`by inject()`). Les écrans reçoivent leur ViewModel en
+paramètre ; hors de leur module `di/`, les features n'appellent jamais Koin (`KoinPlatform`, `get()`).
 
 Exception : le `HomeViewModel` vit avec l'activité (l'accueil est la racine de la navigation) pour
 mémoriser l'élément focalisé et le restaurer au retour (`HomeFocus`).
+
+`OpenCtvApplication` démarre Koin puis résout deux objets, sans rien bloquer, pour que leurs lectures partent au plus tôt :
+`PageStores` (réglages, exceptions, zooms et modes par site) et `AdBlockContract` (`start` : listes de filtres en cache).
 
 Un oubli de câblage ne doit pas attendre la TV pour se voir : un ViewModel ou une fabrique n'a **pas de valeur par défaut
 vide** pour un contrat (la compilation échoue ; les tests ont leur propre fabrique, `BrowserViewModelFactory.kt`), et
@@ -41,18 +47,18 @@ Un écran qui doit rester vivant sous un autre (la page web sous la saisie d'adr
 historique, défilement) ne change pas de destination : il affiche une **surcouche**. Son ViewModel en
 expose l'état (`BrowserViewModel.layers` — pile `BrowserLayers` dont la couche la plus haute décide de
 Retour via `backAction` —, `HomeViewModel.searchInput`) ; l'écran reçoit le
-contenu de la surcouche en slot depuis `MainActivity` (aucune feature n'importe l'`ui/` d'une autre), la
-place dans une portée `ScopedViewModels`, la rend modale (`Modifier.focusTrap()`) et rend le focus à
-l'élément d'origine à sa fermeture.
+contenu de la surcouche en slot depuis `MainActivity` (aucune feature n'importe l'`ui/` d'une autre), qui met la saisie et
+l'Historique dans une portée `ScopedViewModels` (ViewModel neuf à chaque ouverture). Le contenu se rend modal lui-même
+(`Modifier.focusTrap()`) ; à sa fermeture, l'écran rend le focus à l'élément d'origine.
 
-## Découpage prévu pour OpenCTV
+## Carte du code
 
-Cette carte est la cible, créée au fil des tâches (déjà en place : `core/common`, `core/di`, `core/designsystem`). Le brief produit
-(`.claude/docs/product.md`) donne le pourquoi de chaque brique.
+Le brief produit (`.claude/docs/product.md`) donne le pourquoi de chaque brique.
 
 | Emplacement | Contenu |
 |---|---|
-| `core/designsystem/` | Thème TV (couleurs, typo lisible à 3 m, marges d'overscan ≈ 5 %), composants focalisables réutilisables (Compose for TV) |
+| `core/designsystem/` | Thème TV (couleurs, typo lisible à 3 m, marges d'overscan ≈ 5 %), composants focalisables réutilisables (Compose for TV), surcouches modales (`SidePanelOverlay`, `ModalDialog`), élément à focaliser après un retrait dans une liste (`indexAfterRemoval`, Kotlin pur) |
+| `core/di/` | Module Koin racine (`appModule`) et liste de tous les modules (`appModules`) |
 | `core/webview/` | Fabrique de la `WebView` **verrouillée** (réglages de sécurité centralisés), `WebViewClient`/`WebChromeClient` de base, gestion du plein écran vidéo, masquage des bandeaux de cookies (`CosmeticSelector` : liste blanche, `CosmeticStyleScript` : script constant et budget, `CosmeticStyleGate` : quand l'appliquer, Kotlin pur). Un seul endroit configure la WebView. Décisions de sécurité de la page principale (HTTP, SSL, page affichée) dans `PageSecurityGuard`, Kotlin pur. Page à laquelle appartient une requête : `RequestPage`, Kotlin pur. Service workers : `SecureServiceWorkerClient`. Effacement des données du moteur (cookies, stockage web, cache) : `WebDataContract` (`WebViewDataCleaner`), consommé par les Réglages. |
 | `core/security/` | Exceptions de sécurité accordées par l'utilisateur (`SecurityExceptionsContract` : HTTP par hôte, certificat par hôte + empreinte SHA-256), session en mémoire + DataStore local ; `SiteHost` (hôte exact, parseur strict). `WebAddress` : seule lecture d'une adresse **tapée** (barre d'adresse et page de démarrage). Des identifiants tapés (`admin:secret@nas.local`) sont retirés de l'adresse ; IPv6 entre crochets et point final (`nas.lan.`) : adresse |
 | `core/storage/` | Brique unique des préférences DataStore : `localPreferences` (déclare un fichier, corrompu = remplacé par des valeurs vides), `StringSetStore` (ensemble d'hôtes ou d'entrées encodées), `asResource` / `asResourceState` (lecture, retentée après une erreur), `resourceOf` (écriture en `Resource`, Room compris). Règles : `conventions.md`, « Stockage local » |
@@ -65,11 +71,12 @@ Cette carte est la cible, créée au fil des tâches (déjà en place : `core/co
 | `core/database/` | Base Room de l'app ; schémas versionnés dans `app/schemas/` (`exportSchema`), migrations dans `Migrations.kt` (`AllMigrations`, jamais destructives), vérifiées contre ces schémas par `MigrationSchemaTest` : toute nouvelle version de la base ajoute sa migration et commite son schéma |
 | `core/network/` | Client OkHttp (listes de filtres uniquement), HTTPS seulement |
 | `features/home/` | Écran d'accueil : grille de favoris, champ de recherche |
-| `features/browser/` | Écran de navigation : WebView, barre d'adresse, résolution URL vs recherche, gestion de la touche Retour |
+| `features/browser/` | Écran de navigation : WebView, barre d'outils, menu, plein écran vidéo, erreurs et avertissements de sécurité, touche Retour (`BrowserLayers`). La saisie d'adresse vient de `features/search` |
 | `features/cursor/` | Curseur virtuel : état (position, vitesse, accélération), conversion OK → clic, défilement aux bords. Logique pure testable, indépendante de la WebView. |
 | `features/search/` | Saisie d'adresse/recherche : résolution saisie → URL (`WebAddress`, `core/security`) ou recherche (`InputResolver`), suggestions locales (favoris + recherches récentes, DataStore), écran de saisie. Une adresse illisible qui peut contenir des identifiants est refusée (`ResolvedInput.Invalid`), jamais envoyée au moteur ni mémorisée |
 | `features/bookmarks/` | Favoris : stockage Room, ajout/retrait |
 | `features/history/` | Historique : Room (table `history_entries`, migration 1→2 dans `core/database/Migrations.kt`, jamais destructive), règles pures (`HistoryPolicy` : fusion des doublons consécutifs, 90 jours / 1 000 entrées ; `groupByDay`), visites écrites dans l'ordre, une transaction par visite (`HistoryDao.recordVisit`), élagage après une nouvelle entrée seulement, écran Historique (destination depuis l'accueil, surcouche du navigateur depuis son menu). Une page rouverte depuis la destination Historique y ramène à Retour, sur son entrée (`Destination.Browser.returnTo`) ; « Accueil » mène toujours à l'accueil. « Tout effacer » = `ClearBrowsingData.clearHistory` (Réglages), injecté par `MainActivity` : entrées **et** dernière page mémorisée ; depuis la surcouche, la page restée ouverte n'est plus enregistrée jusqu'à la prochaine navigation (`BrowserViewModel.forgetOpenPage`) |
+| `features/settings/` | Préférences (`SettingsContract`, DataStore, `SettingsPreferencesCodec`) : `settings` est un `StateFlow`, `current` se lit sans attendre, même depuis `shouldInterceptRequest`. `domain/` lu par `adblock`, `browser`, `home` et `search`. Page de démarrage (`StartPage`, `launchUrl`), effacement des données (`ClearBrowsingData`). Écran : `SettingsScreen` (liste, gestes réunis dans `SettingsActions`), un fichier par panneau qui a son propre contenu (`StartPagePanel`, `PageZoomPanel`…), morceaux communs dans `PanelParts` |
 | `features/adblock/` | Téléchargement et compilation des listes (`FilterListId` : EasyList, EasyList Cookie), moteur de décision bloquer/laisser passer, activation par site. Cache lu au démarrage de l'application (`start`), réseau seulement au premier plan (`refreshIfStale`, lancé par `MainActivity` à chaque `STARTED`) : listes périmées (4 jours), absentes, vides ou illisibles, elles seules ; après un échec, trois nouveaux essais espacés (30 s, 2 min, 10 min), puis rien jusqu'au prochain retour. Jamais de `WorkManager`. Règles cosmétiques de la liste cookies (`CosmeticRuleParser` → `CosmeticFilters`, index par domaine ; règles génériques réduites par `GenericCosmeticBudget`) exposées à `core/webview` par `CosmeticSelectionSource` (`CookieBannerSelectionSource`). |
 
 Points d'attention :

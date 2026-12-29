@@ -12,6 +12,7 @@ import com.openctv.browser.features.browser.FakePageZoom
 import com.openctv.browser.features.browser.FakeSecurityExceptions
 import com.openctv.browser.features.bookmarks.domain.Bookmark
 import com.openctv.browser.features.bookmarks.domain.BookmarksContract
+import com.openctv.browser.features.history.FakeHistory
 import com.openctv.browser.features.settings.data.SettingsImpl
 import com.openctv.browser.features.settings.domain.ClearBrowsingData
 import com.openctv.browser.features.settings.domain.SearchEngine

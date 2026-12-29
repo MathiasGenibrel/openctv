@@ -9,6 +9,7 @@ import com.openctv.browser.core.zoom.SiteZoom
 import com.openctv.browser.features.browser.FakeBookmarks
 import com.openctv.browser.features.browser.FakePageZoom
 import com.openctv.browser.features.browser.FakeSecurityExceptions
+import com.openctv.browser.features.history.FakeHistory
 import com.openctv.browser.features.settings.domain.ClearBrowsingData
 import com.openctv.browser.features.settings.domain.ClearDataSelection
 import com.openctv.browser.features.settings.domain.ClearDataStep

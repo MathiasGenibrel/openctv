@@ -1,10 +1,8 @@
 package com.openctv.browser.features.history
 
 import com.google.common.truth.Truth.assertThat
-import com.openctv.browser.core.common.Resource
 import com.openctv.browser.core.common.TestDispatcherProvider
 import com.openctv.browser.features.history.domain.DayLabel
-import com.openctv.browser.features.history.domain.HistoryContract
 import com.openctv.browser.features.history.domain.HistoryEntry
 import com.openctv.browser.features.history.domain.HistoryFocus
 import com.openctv.browser.features.history.ui.HistoryContent
@@ -21,10 +19,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -135,7 +130,7 @@ class HistoryViewModelTest {
     @Test
     fun `Given a removal fails When the user removes an entry Then it stays and the screen reports the failure`() = runTest {
         history.entries.value = listOf(entry(1))
-        history.writeFailure = "disk"
+        history.failure = "disk"
         val viewModel = viewModel()
 
         viewModel.remove(entry(1))
@@ -215,7 +210,7 @@ class HistoryViewModelTest {
     @Test
     fun `Given clearing fails When the user confirms Then the history stays and focus returns to Clear all`() = runTest {
         history.entries.value = listOf(entry(1))
-        history.writeFailure = "disk"
+        history.failure = "disk"
         val viewModel = viewModel()
         viewModel.requestClear()
 
@@ -224,26 +219,5 @@ class HistoryViewModelTest {
         assertThat(history.entries.value).hasSize(1)
         assertThat(viewModel.uiState.value.isWriteFailed).isTrue()
         assertThat(viewModel.focus.value).isEqualTo(HistoryFocus.ClearAll)
-    }
-}
-
-private class FakeHistory : HistoryContract {
-    val entries = MutableStateFlow<List<HistoryEntry>>(emptyList())
-    var readFailure: String? = null
-    var writeFailure: String? = null
-
-    override fun getEntries(): Flow<Resource<List<HistoryEntry>>> =
-        entries.map { list -> readFailure?.let { Resource.Error(it) } ?: Resource.Success(list) }
-
-    override suspend fun remove(id: Long): Resource<Unit> {
-        writeFailure?.let { return Resource.Error(it) }
-        entries.value = entries.value.filterNot { it.id == id }
-        return Resource.Success(Unit)
-    }
-
-    override suspend fun clear(): Resource<Unit> {
-        writeFailure?.let { return Resource.Error(it) }
-        entries.value = emptyList()
-        return Resource.Success(Unit)
     }
 }

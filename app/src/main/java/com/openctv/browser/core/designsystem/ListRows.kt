@@ -346,7 +346,10 @@ fun ListRadioRow(
     )
 }
 
-/** Case à cocher d'un sous-panneau : [onClick] bascule [isChecked] ; [supporting] précise la catégorie (compteur, effet). */
+/**
+ * Case à cocher (sous-panneau, avertissement de sécurité) : [onClick] bascule [isChecked] ; [supporting] précise la
+ * catégorie (compteur, effet).
+ */
 @Composable
 fun ListCheckRow(
     label: String,

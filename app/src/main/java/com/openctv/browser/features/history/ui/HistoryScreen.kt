@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -42,12 +41,12 @@ import com.openctv.browser.R
 import com.openctv.browser.core.designsystem.ExpressiveShape
 import com.openctv.browser.core.designsystem.ListGroupSlice
 import com.openctv.browser.core.designsystem.ListRow
+import com.openctv.browser.core.designsystem.ModalDialog
 import com.openctv.browser.core.designsystem.OpenCtvButton
 import com.openctv.browser.core.designsystem.OpenCtvButtonStyle
 import com.openctv.browser.core.designsystem.OpenCtvColors
 import com.openctv.browser.core.designsystem.OpenCtvIconButton
 import com.openctv.browser.core.designsystem.OpenCtvIcons
-import com.openctv.browser.core.designsystem.OpenCtvShapes
 import com.openctv.browser.core.designsystem.OpenCtvTheme
 import com.openctv.browser.core.designsystem.OverscanSafeArea
 import com.openctv.browser.core.designsystem.asShape
@@ -380,37 +379,27 @@ private fun EmptyHistory() {
 private fun ClearConfirmation(count: Int, onCancel: () -> Unit, onConfirm: () -> Unit) {
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
-    BackHandler(onBack = onCancel)
 
-    Box(Modifier.fillMaxSize().focusTrap(), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize().background(OpenCtvColors.Scrim.copy(alpha = 0.6f)))
-        Column(
-            modifier = Modifier
-                .width(420.dp)
-                .background(OpenCtvColors.SurfaceContainerHigh, OpenCtvShapes.ExtraLarge)
-                .padding(24.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.history_clear_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = OpenCtvColors.OnSurface,
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = appPluralStringResource(R.plurals.history_clear_message, count, count),
-                style = MaterialTheme.typography.bodyMedium,
-                color = OpenCtvColors.OnSurfaceVariant,
-            )
-            Spacer(Modifier.height(24.dp))
-            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OpenCtvButton(
-                    onClick = onCancel,
-                    style = OpenCtvButtonStyle.Text,
-                    modifier = Modifier.focusRequester(cancelFocus),
-                ) { Text(stringResource(R.string.history_clear_cancel)) }
-                OpenCtvButton(onClick = onConfirm, style = OpenCtvButtonStyle.TextError) {
-                    Text(stringResource(R.string.history_clear_confirm))
-                }
+    ModalDialog(onDismiss = onCancel, width = 420.dp) {
+        Text(
+            text = stringResource(R.string.history_clear_title),
+            style = MaterialTheme.typography.headlineSmall,
+            color = OpenCtvColors.OnSurface,
+        )
+        Text(
+            text = appPluralStringResource(R.plurals.history_clear_message, count, count),
+            style = MaterialTheme.typography.bodyMedium,
+            color = OpenCtvColors.OnSurfaceVariant,
+        )
+        // 24 dp au-dessus des boutons : 12 de plus que l'écart du dialogue.
+        Row(Modifier.align(Alignment.End).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OpenCtvButton(
+                onClick = onCancel,
+                style = OpenCtvButtonStyle.Text,
+                modifier = Modifier.focusRequester(cancelFocus),
+            ) { Text(stringResource(R.string.history_clear_cancel)) }
+            OpenCtvButton(onClick = onConfirm, style = OpenCtvButtonStyle.TextError) {
+                Text(stringResource(R.string.history_clear_confirm))
             }
         }
     }

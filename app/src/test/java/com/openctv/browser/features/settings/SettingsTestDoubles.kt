@@ -4,38 +4,14 @@ import com.openctv.browser.core.common.DispatcherProvider
 import com.openctv.browser.core.common.Resource
 import com.openctv.browser.core.webview.SiteDataErasure
 import com.openctv.browser.core.webview.WebDataContract
-import com.openctv.browser.features.history.domain.HistoryContract
-import com.openctv.browser.features.history.domain.HistoryEntry
 import com.openctv.browser.features.search.domain.RecentSearchesContract
 import com.openctv.browser.features.settings.data.SettingsImpl
 import com.openctv.browser.features.settings.domain.Settings
-import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
-
-/**
- * Historique en mémoire ; [failure] non nul : l'effacement échoue avec ce message ; [clearGate] non nul : il attend qu'il
- * soit complété (effacement en cours).
- */
-class FakeHistory(vararg urls: String) : HistoryContract {
-    val entries = MutableStateFlow(urls.mapIndexed { index, url -> HistoryEntry(index.toLong(), url, "", Instant.EPOCH) })
-    var failure: String? = null
-    var clearGate: CompletableDeferred<Unit>? = null
-
-    override fun getEntries(): Flow<Resource<List<HistoryEntry>>> = entries.map { Resource.Success(it) }
-
-    override suspend fun remove(id: Long): Resource<Unit> = Resource.Success(Unit)
-
-    override suspend fun clear(): Resource<Unit> {
-        clearGate?.await()
-        failure?.let { return Resource.Error(it) }
-        entries.value = emptyList()
-        return Resource.Success(Unit)
-    }
-}
 
 class FakeRecentSearches(vararg queries: String) : RecentSearchesContract {
     val queries = MutableStateFlow(queries.toList())
