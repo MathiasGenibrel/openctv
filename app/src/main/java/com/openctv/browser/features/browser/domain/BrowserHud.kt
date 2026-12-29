@@ -18,7 +18,8 @@ data class BrowserHud(
     /**
      * Interface masquée après une inactivité (fondu) : barre, aides et pointeur disparaissent, mais restent
      * en place (focus et position du pointeur conservés). Jamais sous une surcouche, pendant un chargement,
-     * sur une erreur, pendant qu'un message bref ([BrowserNotice]) est affiché, ni en plein écran.
+     * sur une erreur, pendant qu'un message bref ([BrowserNotice]) est affiché, en plein écran, ni quand la page est en
+     * navigation par éléments ([isElementsActive]).
      */
     val isHidden: Boolean = false,
     /** Le pointeur est dessiné : [isCursorVisible] et interface non masquée. Il garde les touches même masqué. */
@@ -50,7 +51,8 @@ fun browserHudOf(
     val isError = pageState is PageState.Error
     // Un message bref reste lisible toute sa durée : le masquage attend qu'il s'efface.
     val canHide = !layers.isOverlayOpen && !isLoading && !isError && !isNoticeShown
-    val isHidden = isIdle && canHide
+    // En navigation par éléments il n'y a ni barre ni pointeur à masquer : un appui « qui réaffiche » n'y ferait rien.
+    val isHidden = isIdle && canHide && !isElementsActive
     return BrowserHud(
         isToolbarShown = layers.isInterfaceMode || isLoading,
         isToolbarInteractive = layers.isInterfaceMode,

@@ -5,7 +5,10 @@ import com.google.common.truth.Truth.assertThat
 import android.webkit.WebView
 import androidx.compose.ui.input.key.KeyEvent
 import com.openctv.browser.features.browser.domain.BrowserLayers
+import com.openctv.browser.features.browser.domain.ElementKey
+import com.openctv.browser.features.browser.domain.ElementKeyAction
 import com.openctv.browser.features.browser.domain.KeyPhase
+import com.openctv.browser.features.browser.domain.PadKey
 import com.openctv.browser.features.browser.domain.RemoteKey
 import com.openctv.browser.features.browser.ui.BrowserCommand
 import com.openctv.browser.features.browser.ui.BrowserViewModel
@@ -36,6 +39,7 @@ class BrowserHudAutoHideTest {
     private var hideDelay: Duration? = 5.seconds
     private val bookmarks = FakeBookmarks()
     private val okPress = RemoteKey(code = 23L, phase = KeyPhase.Down)
+    private val downPress = RemoteKey(code = 20L, phase = KeyPhase.Down)
     private val backPress = RemoteKey(code = 4L, phase = KeyPhase.Down, isBack = true)
 
     /** Touches reçues par le curseur virtuel (il prend les flèches et OK de la page, et elles seules). */
@@ -54,8 +58,8 @@ class BrowserHudAutoHideTest {
     fun tearDown() = Dispatchers.resetMain()
 
     /** Page chargée, interface observée (le HUD n'est calculé que s'il a un abonné). */
-    private fun TestScope.loadedViewModel(): BrowserViewModel {
-        val viewModel = BrowserViewModel(url, bookmarks, hudHideDelay = { hideDelay })
+    private fun TestScope.loadedViewModel(modes: FakeNavigationModes = FakeNavigationModes()): BrowserViewModel {
+        val viewModel = BrowserViewModel(url, bookmarks, hudHideDelay = { hideDelay }, navigationModes = modes)
         backgroundScope.launch { viewModel.hud.collect {} }
         viewModel.onPageStarted(url)
         viewModel.onPageFinished(url)
@@ -101,6 +105,27 @@ class BrowserHudAutoHideTest {
         idleFor(60_000)
 
         assertThat(viewModel.hud.value.isHidden).isFalse()
+    }
+
+    @Test
+    fun `Given elements mode and a long pause When the user presses Down Then the next element is reached at the first press`() =
+        runTest {
+            val viewModel = loadedViewModel(FakeNavigationModes("www.arte.tv"))
+            idleFor(60_000)
+
+            assertThat(viewModel.onRemoteKey(downPress)).isFalse()
+            assertThat(viewModel.onElementKey(PadKey.Down, KeyPhase.Down, isTextFieldFocused = false))
+                .isEqualTo(ElementKeyAction.Send(ElementKey.Next))
+        }
+
+    @Test
+    fun `Given elements mode When the address bar is left idle Then it still hides`() = runTest {
+        val viewModel = loadedViewModel(FakeNavigationModes("www.arte.tv"))
+        viewModel.enterInterfaceMode()
+
+        idleFor(5_000)
+
+        assertThat(viewModel.hud.value.isHidden).isTrue()
     }
 
     @Test

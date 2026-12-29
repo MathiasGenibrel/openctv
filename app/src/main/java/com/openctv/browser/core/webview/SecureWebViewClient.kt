@@ -67,6 +67,7 @@ class SecureWebViewClient(
             return
         }
         currentPageUrl = url
+        (view as? PointerAwareWebView)?.onNewPage()
         cosmeticStyle.onPageStarted(url)
         listener.onPageStarted(url)
         onCertificateCheck(view, url, check)
