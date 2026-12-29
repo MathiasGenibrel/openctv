@@ -114,6 +114,19 @@ single<BookmarksContract> { BookmarksImpl(get()) }
 - **Focus rendu à la page** (`webView.requestFocus()`, `BrowserFocus`) : la fabrique pose `setNeedInitialFocus(false)`,
   sinon Chromium focalise le premier élément de la page (clavier ouvert sur un champ, saut de page, contour en (0,0)).
   Ne jamais le réactiver : le mode éléments n'en dépend pas (Tab part de l'élément courant, ou du premier).
+- **Défilement**, sans JavaScript. **Bord du curseur** (`PointerAwareWebView.scrollByOnScreen`) : la page d'abord (`scrollBy`) ;
+  dans un sens où elle ne défile pas (application web à hauteur d'écran, carrousel) ou plus, un événement de molette
+  (`sendWheel`) fait défiler la zone interne sous le pointeur. **Chaîne ±** (`scrollOneScreen`) : toujours la molette, donc la
+  zone sous le pointeur, sinon la page. Point visé ramené dans la moitié centrale sur l'axe du défilement : au bord, le
+  pointeur est souvent sur un en-tête fixe. Ce que le moteur ne dit pas est déduit par `InnerScroll` (Kotlin pur, testé) :
+  - page verrouillée derrière une fenêtre modale (`body { overflow: hidden }`) : elle annonce pouvoir défiler, mais le moteur la
+    remet à sa place à chaque image ;
+  - zone qui peut encore remonter : pixels envoyés vers le bas, corrigés par le signal de fin de course (`overScrollBy`). Chromium
+    garde la molette sur la même zone tant que le point visé ne bouge pas : il est décalé de 14 dp toutes les 200 ms, sinon un
+    appui continu n'atteint jamais ce signal. Signal absent sur une page en `overscroll-behavior: contain | none` ou qui bloque la
+    molette : la barre d'adresse y tarde d'autant que l'appui a dépassé le bas.
+  Limite : une zone que la page a défilée d'elle-même (messagerie ouverte en bas) ne se remonte qu'à Chaîne + ; « Haut »
+  maintenu ouvre la barre.
 - Toute API WebView récente passe par `WebViewFeature.isFeatureSupported(...)` (androidx.webkit).
 - `evaluateJavascript` autorisé pour **deux usages seulement**, tous deux dans `core/webview/`, à résultat ignoré et
   échec silencieux, jamais de JavaScript persistant ni d'`addJavascriptInterface` :
@@ -164,7 +177,8 @@ single<BookmarksContract> { BookmarksImpl(get()) }
   via `FullscreenKeys`.
 - Aiguillage : `BrowserViewModel.onRemoteAction` / `HomeViewModel.onRemoteAction`. Sous une surcouche (saisie, menu,
   historique, plein écran) rien n'est consommé ; le premier appui d'un HUD masqué ne fait que le réafficher
-  (`onRemoteKey`, avant l'aiguillage).
+  (`onRemoteKey`, avant l'aiguillage). En navigation par éléments l'interface n'est jamais « masquée » (rien à réafficher) :
+  le premier appui agit toujours.
 - **Champ de saisie de la page** : `onPreviewKeyEvent` passe avant la WebView. Quand un champ éditable de la page a le
   focus (`WebView.isTextFieldFocused`, `core/webview` : état d'IME du moteur, sans JavaScript), chiffres, Recherche et
   Chaîne/Page ± lui reviennent (`RemoteAction.yieldsToPageTextField`) ; média et Info gardent leur rôle.
