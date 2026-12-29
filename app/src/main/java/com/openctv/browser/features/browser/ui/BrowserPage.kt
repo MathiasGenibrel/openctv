@@ -1,7 +1,6 @@
 package com.openctv.browser.features.browser.ui
 
 import android.view.View
-import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +18,7 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,28 +63,33 @@ import com.openctv.browser.features.browser.domain.PageState
  */
 @Composable
 internal fun PageView(webView: PointerAwareWebView, zoom: PageZoom, isVisible: Boolean, isCovered: Boolean) {
-    AndroidView(
-        factory = { webView },
-        modifier = Modifier.fillMaxSize().drawWithContent { if (!isCovered) drawContent() }.pageZoomLayout(zoom),
-        update = {
-            // Invisible = non focalisable : l'écran d'erreur garde le focus.
-            it.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
-            // Une seule WebView : le zoom la remet en page, sans recharger la page (historique et état conservés).
-            webView.applyPageZoom(zoom)
-        },
-    )
+    // AndroidView ne rejoue pas sa fabrique : sans cette clé, une WebView remplacée resterait à l'écran.
+    key(webView) {
+        AndroidView(
+            factory = { webView },
+            modifier = Modifier.fillMaxSize().drawWithContent { if (!isCovered) drawContent() }.pageZoomLayout(zoom),
+            update = {
+                // Invisible = non focalisable : l'écran d'erreur garde le focus.
+                it.visibility = if (isVisible) View.VISIBLE else View.INVISIBLE
+                // Une seule WebView : le zoom la remet en page, sans recharger la page (historique et état conservés).
+                webView.applyPageZoom(zoom)
+            },
+        )
+    }
 }
 
 /**
- * Pause / reprise de [webView] avec l'écran, puis libération quand il quitte la composition (sortie du
- * navigateur, recréation de l'activité) : le plein écran vidéo est d'abord rendu à la page ([fullscreen]),
- * jamais à une WebView déjà détruite.
+ * Pause / reprise de [webView] avec l'écran, puis libération quand elle quitte la composition (sortie du
+ * navigateur, recréation de l'activité, WebView remplacée) : le plein écran vidéo est d'abord rendu à la page
+ * ([fullscreen]), jamais à une WebView déjà détruite. Moteur de rendu mort : il est seulement démonté.
  */
 @Composable
-internal fun WebViewLifecycle(webView: WebView, fullscreen: BrowserFullscreen) {
+internal fun WebViewLifecycle(webView: PointerAwareWebView, fullscreen: BrowserFullscreen) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, webView, fullscreen) {
         val observer = LifecycleEventObserver { _, event ->
+            // Morte en arrière-plan, elle n'est remplacée qu'après la reprise : elle ne doit pas être réveillée.
+            if (webView.isRendererGone) return@LifecycleEventObserver
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> webView.onPause()
                 Lifecycle.Event.ON_RESUME -> webView.onResume()
@@ -94,7 +99,7 @@ internal fun WebViewLifecycle(webView: WebView, fullscreen: BrowserFullscreen) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            fullscreen.exit()
+            if (webView.isRendererGone) fullscreen.onHide() else fullscreen.exit()
             webView.destroy()
         }
     }
@@ -179,7 +184,7 @@ private fun ErrorContent(state: PageState.Error, onRetry: () -> Unit, onHome: ()
             }
             Spacer(Modifier.height(24.dp))
             Text(
-                text = stringResource(R.string.browser_error_title, state.site),
+                text = errorTitle(state),
                 style = MaterialTheme.typography.headlineMedium,
                 color = OpenCtvColors.OnSurface,
                 textAlign = TextAlign.Center,
@@ -204,10 +209,18 @@ private fun ErrorContent(state: PageState.Error, onRetry: () -> Unit, onHome: ()
     }
 }
 
+/** « Impossible d'atteindre » serait faux pour une page qui s'est arrêtée alors qu'elle était affichée. */
+@Composable
+private fun errorTitle(state: PageState.Error): String = when (state.cause) {
+    LoadErrorCause.RendererGone -> stringResource(R.string.browser_error_stopped_title)
+    else -> stringResource(R.string.browser_error_title, state.site)
+}
+
 private fun errorMessageRes(cause: LoadErrorCause): Int = when (cause) {
     LoadErrorCause.Unreachable -> R.string.browser_error_unreachable
     LoadErrorCause.InvalidCertificate -> R.string.browser_error_certificate
     LoadErrorCause.Unknown -> R.string.browser_error_unknown
+    LoadErrorCause.RendererGone -> R.string.browser_error_stopped
 }
 
 @Preview(device = Devices.TV_1080p)

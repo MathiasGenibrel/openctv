@@ -27,4 +27,10 @@ interface WebPageListener {
      * monopage comme YouTube : `history.pushState`), avec l'état de l'historique de la WebView à cet instant.
      */
     fun onUrlChanged(url: String, canGoBack: Boolean, canGoForward: Boolean)
+
+    /**
+     * Le moteur de rendu de la page est mort (plantage, ou RAM reprise par Android) : sa WebView est inutilisable et
+     * doit être remplacée. Dernier événement qu'elle envoie.
+     */
+    fun onRendererGone()
 }

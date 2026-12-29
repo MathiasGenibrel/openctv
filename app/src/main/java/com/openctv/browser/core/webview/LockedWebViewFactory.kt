@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.view.ViewGroup
 import android.webkit.WebSettings
+import android.webkit.WebView
 import com.openctv.browser.core.security.NoSecurityExceptions
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import androidx.webkit.WebSettingsCompat
@@ -75,6 +76,9 @@ class LockedWebViewFactory(
                     WebSettingsCompat.setSafeBrowsingEnabled(this, true)
                 }
             }
+            // Page non visible (app en arrière-plan) : Android peut reprendre la RAM du moteur de rendu sans tuer l'app.
+            // Permis seulement parce que sa mort est gérée (SecureWebViewClient.onRenderProcessGone).
+            setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, /* waivedWhenNotVisible = */ true)
             // Un proceed() SSL est retenu par le moteur au-delà de la WebView qui l'a décidé : on repart de zéro pour
             // que toute page affichée malgré un certificat invalide repasse par le garde de cette WebView (badge,
             // exception retirée entre-temps). Cf. PageSecurityGuard.

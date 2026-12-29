@@ -114,6 +114,22 @@ single<BookmarksContract> { BookmarksImpl(get()) }
 - **Focus rendu à la page** (`webView.requestFocus()`, `BrowserFocus`) : la fabrique pose `setNeedInitialFocus(false)`,
   sinon Chromium focalise le premier élément de la page (clavier ouvert sur un champ, saut de page, contour en (0,0)).
   Ne jamais le réactiver : le mode éléments n'en dépend pas (Tab part de l'élément courant, ou du premier).
+- **Mort du moteur de rendu** (`onRenderProcessGone` : plantage, ou RAM reprise par Android) : `SecureWebViewClient` renvoie
+  toujours `true`, sinon toute l'app se ferme. La WebView est alors inutilisable (`PointerAwareWebView.isRendererGone`) :
+  `BrowserViewModel.webViewGeneration` change et `BrowserScreen` en crée une neuve, l'ancienne étant retirée puis détruite.
+  Tout ce qui tient la WebView l'a donc pour clé (`remember`, effets, `key(webView)` autour de l'`AndroidView`), et tout
+  nouvel appel direct à la WebView vérifie `isRendererGone` : la vue morte reste en place jusqu'à la composition suivante,
+  c'est-à-dire jusqu'à la reprise de l'app si elle est en pause ou en arrière-plan (`webViewGeneration` n'est lu qu'à l'état
+  `RESUMED` : une WebView créée pendant la pause manquerait `onPause` et tournerait hors écran). Suite décidée par
+  `BrowserViewModel.onRendererGone` :
+  1. page affichée : écran d'erreur (`LoadErrorCause.RendererGone`), **jamais de rechargement automatique** (boucle sur une
+     page trop lourde) ; elle ne revient que sur Réessayer. L'historique est perdu avec la WebView : Retour quitte le navigateur ;
+  2. app en pause ou en arrière-plan (dès `ON_PAUSE`, où le moteur perd sa priorité), ou de retour depuis moins de 3 s (une
+     app gelée n'apprend la mort qu'à son réveil) : la page se recharge d'elle-même, une seule fois par retour ;
+  3. écran d'erreur ou d'avertissement déjà affiché : il reste ; Retour depuis un avertissement recharge la page qu'il recouvrait.
+
+  C'est ce qui permet à la fabrique `setRendererPriorityPolicy(IMPORTANT, waivedWhenNotVisible = true)` : le moteur d'une page
+  non visible (`View.INVISIBLE` sous une erreur compris) peut être tué avant l'app. Ne pas retirer l'un sans l'autre.
 - **Défilement**, sans JavaScript. **Bord du curseur** (`PointerAwareWebView.scrollByOnScreen`) : la page d'abord (`scrollBy`) ;
   dans un sens où elle ne défile pas (application web à hauteur d'écran, carrousel) ou plus, un événement de molette
   (`sendWheel`) fait défiler la zone interne sous le pointeur. **Chaîne ±** (`scrollOneScreen`) : toujours la molette, donc la

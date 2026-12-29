@@ -73,8 +73,12 @@ fun CursorOverlay(
     DisposableEffect(session, webView) {
         session.injector = PointerInjector(webView)
         webView.onPointerKindChanged = { kind -> session.setHoverTarget(kind.toHoverTarget()) }
+        // WebView remplacée : la forme du pointeur ne reste pas celle demandée par la page d'avant.
+        session.setHoverTarget(webView.pointerKind.toHoverTarget())
         onDispose {
             session.controller.releaseAll()
+            // OK encore enfoncé : clos sans `UP`, que la WebView suivante recevrait sans avoir eu le `DOWN`.
+            session.controller.releaseOk()
             webView.onPointerKindChanged = null
             session.injector = null
         }
@@ -121,6 +125,7 @@ private fun stepFrame(
     now: Long,
     onEnterInterface: () -> Unit,
 ) {
+    if (webView.isRendererGone) return
     val controller = session.controller
     val canScrollUp = webView.canScrollUp
     val moved = controller.step(now, canScrollUp)

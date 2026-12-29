@@ -1,6 +1,7 @@
 package com.openctv.browser.core.webview
 
 import android.content.Context
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -47,10 +48,31 @@ class PointerAwareWebView(context: Context) : WebView(context) {
     var onPointerKindChanged: ((PointerKind) -> Unit)? = null
 
     /**
+     * Le moteur de rendu de la page est mort : cette vue est inutilisable et l'écran la remplace à la composition
+     * suivante. D'ici là (un cadre au premier plan, jusqu'au retour de l'app hors écran), plus rien ne doit lui être
+     * demandé : ni commande, ni touche, ni curseur, ni focus.
+     */
+    var isRendererGone: Boolean = false
+        private set
+
+    /** Appelé par [SecureWebViewClient]. Le clavier ouvert sur un champ de la page se ferme avec elle. */
+    internal fun onRendererGone() {
+        isRendererGone = true
+        hideSoftKeyboard()
+    }
+
+    override fun canGoBack(): Boolean = !isRendererGone && super.canGoBack()
+
+    /** Android aussi propose le focus à la page (sortie du plein écran vidéo) : jamais à une page morte. */
+    override fun requestFocus(direction: Int, previouslyFocusedRect: Rect?): Boolean =
+        !isRendererGone && super.requestFocus(direction, previouslyFocusedRect)
+
+    /**
      * Envoie [command] à la vidéo de la page (plein écran ou non). Script ponctuel et
      * constant ([MediaCommand]), résultat ignoré, sans état ni interface exposée à la page.
      */
     fun runMediaCommand(command: MediaCommand) {
+        if (isRendererGone) return
         evaluateJavascript(command.script, null)
     }
 
@@ -190,7 +212,7 @@ class PointerAwareWebView(context: Context) : WebView(context) {
      * que tant qu'elle est l'élément actif.
      */
     private fun reinjectElementTab(isBackwards: Boolean) {
-        val isStillThePage = isAttachedToWindow && hasFocus()
+        val isStillThePage = isAttachedToWindow && hasFocus() && !isRendererGone
         if (isStillThePage) sendElementTab(isBackwards, isUserPress = false)
     }
 

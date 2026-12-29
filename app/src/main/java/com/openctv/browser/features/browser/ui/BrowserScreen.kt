@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.openctv.browser.R
 import com.openctv.browser.core.designsystem.DPadIcon
@@ -78,14 +80,17 @@ fun BrowserScreen(
     val toolbarState by viewModel.toolbar.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val pageZoom by viewModel.pageZoom.collectAsStateWithLifecycle()
+    // Remplacée à la reprise seulement : créée pendant la pause, elle manquerait `onPause` et tournerait en arrière-plan.
+    val webViewGeneration by viewModel.webViewGeneration.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
 
-    // Une seule WebView vivante : créée une fois ici, détruite quand l'écran quitte la composition.
+    // Une seule WebView vivante : créée ici, détruite quand l'écran quitte la composition. Elle n'est remplacée que si
+    // son moteur de rendu meurt (nouvelle génération) : tout ce qui en dépend ci-dessous a la WebView pour clé.
     val context = LocalContext.current
     // Le plein écran vidéo naît et meurt avec la WebView : rendu à la page avant sa destruction (WebViewLifecycle).
-    // Créés ensemble, une seule fois : l'hôte plein écran est un client de la WebView, et ses touches pilotent
+    // Créés ensemble : l'hôte plein écran est un client de la WebView, et ses touches pilotent
     // cette même WebView (résolue au moment de l'appui, donc après sa création).
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-    val (fullscreen, webView) = remember {
+    val (fullscreen, webView) = remember(webViewGeneration) {
         lateinit var created: PointerAwareWebView
         val presenter = context.findActivity()?.let { activity ->
             DecorFullscreenPresenter(activity, backDispatcher, onMediaCommand = { command -> created.runMediaCommand(command) })
@@ -99,12 +104,18 @@ fun BrowserScreen(
         host to created
     }
     WebViewLifecycle(webView, fullscreen)
+    // Dès la pause, pas à l'arrêt : c'est là que la WebView, en pause aussi, perd la priorité de son moteur.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onScreenShown()
+        onPauseOrDispose { viewModel.onScreenHidden() }
+    }
 
     val currentOnClose by rememberUpdatedState(onClose)
     val currentOnHome by rememberUpdatedState(onHome)
     LaunchedEffect(viewModel, webView) {
         viewModel.onWebViewReady()
         viewModel.commands.collect { command ->
+            if (command.targetsPage && webView.isRendererGone) return@collect
             when (command) {
                 is BrowserCommand.Load -> webView.loadUrl(command.url)
                 BrowserCommand.GoBack -> webView.goBack()
@@ -155,8 +166,10 @@ fun BrowserScreen(
     val rootModifier = modifier
         .fillMaxSize()
         .onFocusChanged { focus.hasFocus = it.hasFocus }
+        // Page morte, pas encore remplacée (un cadre) : la touche est avalée, personne ne peut la recevoir.
         .onPreviewKeyEvent { event ->
-            viewModel.consumesKey(event, webView, pageKeys, moveFocusUp = { focusManager.moveFocus(FocusDirection.Up) })
+            webView.isRendererGone ||
+                viewModel.consumesKey(event, webView, pageKeys, moveFocusUp = { focusManager.moveFocus(FocusDirection.Up) })
         }
     Box(rootModifier) {
         BrowserContent(

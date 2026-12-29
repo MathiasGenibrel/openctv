@@ -73,6 +73,9 @@ import kotlinx.coroutines.launch
 
 /** Ordre adressé à la vue, qui l'exécute sur sa WebView (la vue exécute, le ViewModel décide). */
 sealed interface BrowserCommand {
+    /** L'ordre vise la page dans sa WebView : il est abandonné si elle meurt. Sinon il concerne l'écran et reste valable. */
+    val targetsPage: Boolean get() = true
+
     data class Load(val url: String) : BrowserCommand
     data object GoBack : BrowserCommand
     data object GoForward : BrowserCommand
@@ -83,10 +86,14 @@ sealed interface BrowserCommand {
     data object ExitFullscreen : BrowserCommand
 
     /** Retour depuis la première page : quitter le navigateur vers l'écran d'où l'on vient (accueil, Historique). */
-    data object Close : BrowserCommand
+    data object Close : BrowserCommand {
+        override val targetsPage get() = false
+    }
 
     /** « Accueil » (menu, écran d'erreur) : quitter le navigateur vers l'accueil, quel que soit l'écran d'origine. */
-    data object GoHome : BrowserCommand
+    data object GoHome : BrowserCommand {
+        override val targetsPage get() = false
+    }
 
     /** Chaîne + / − : défile la WebView d'un écran. */
     data class ScrollPage(val direction: ScrollDirection) : BrowserCommand
@@ -165,6 +172,24 @@ class BrowserViewModel(
 
     /** Adresse de la page en échec affichée par l'écran d'erreur (significative en [PageState.Error] seulement). */
     private var failedUrl: String = initialUrl
+
+    private val _webViewGeneration = MutableStateFlow(0)
+
+    /** Change quand la WebView doit être remplacée ([onRendererGone]) : la vue en crée une neuve, puis [onWebViewReady]. */
+    val webViewGeneration: StateFlow<Int> = _webViewGeneration.asStateFlow()
+
+    /** La WebView est morte et sa remplaçante n'est pas encore là : aucun ordre ne lui est envoyé. */
+    private var isWebViewLost = false
+
+    /**
+     * Page que recouvrait un écran d'erreur ou d'avertissement quand son moteur est mort. La WebView neuve ne la
+     * contient pas : Retour depuis l'avertissement la recharge, au lieu de la ré-afficher.
+     */
+    private var lostPageUrl: String? = null
+
+    /** L'app est en pause ou en arrière-plan, ou vient d'en revenir : une mort du moteur annoncée maintenant date de là. */
+    private var mayHaveDiedOffScreen = false
+    private var offScreenLossJob: Job? = null
 
     private val pageTextFocus = PageTextFocus()
 
@@ -266,11 +291,70 @@ class BrowserViewModel(
 
     /**
      * Une WebView vierge vient d'être créée (ouverture de l'écran, ou recréation de l'activité alors
-     * que ce ViewModel survit) : elle charge la page courante.
+     * que ce ViewModel survit) : elle charge la page courante. Sauf si l'écran affiché attend un geste de
+     * l'utilisateur : page arrêtée (elle ne revient que sur Réessayer, sinon une page trop lourde tournerait en
+     * boucle), ou erreur / avertissement sous lequel la WebView a été remplacée ([onRendererGone]).
      */
     fun onWebViewReady() {
+        val isReplacement = isWebViewLost
+        isWebViewLost = false
+        forgetHistory()
+        val error = _pageState.value as? PageState.Error
+        val isAwaitingUser = error != null && (isReplacement || error.cause == LoadErrorCause.RendererGone)
+        if (!isAwaitingUser) load(_pageUrl.value)
+    }
+
+    /** L'historique vit dans la WebView : une WebView neuve n'en a pas. */
+    private fun forgetHistory() {
         committedUrl = null
-        load(_pageUrl.value)
+        _canGoBack.value = false
+        _canGoForward.value = false
+    }
+
+    /** L'app passe en pause (Accueil, panneau du système par-dessus) : Android peut dès lors reprendre la RAM de la page. */
+    fun onScreenHidden() {
+        offScreenLossJob?.cancel()
+        mayHaveDiedOffScreen = true
+    }
+
+    /**
+     * L'app a repris la main. Une app gelée en arrière-plan n'apprend la mort du moteur qu'à son réveil, juste après ce
+     * moment : elle compte encore comme hors écran pendant [OFF_SCREEN_LOSS_GRACE].
+     */
+    fun onScreenShown() {
+        offScreenLossJob?.cancel()
+        offScreenLossJob = viewModelScope.launch {
+            delay(OFF_SCREEN_LOSS_GRACE)
+            mayHaveDiedOffScreen = false
+        }
+    }
+
+    /**
+     * Le moteur de rendu est mort : la WebView est remplacée. Ce que voit l'utilisateur dépend de ce qu'il regardait :
+     * - un écran d'erreur ou d'avertissement : il reste, avec son Retour ([lostPageUrl]) ;
+     * - autre chose que l'app (RAM reprise en pause ou en arrière-plan) : la page se recharge d'elle-même, une seule fois ;
+     * - la page : écran d'erreur, et elle ne revient que sur Réessayer.
+     */
+    override fun onRendererGone() {
+        val isErrorShown = !isPageDisplayed
+        val isOffScreenLoss = mayHaveDiedOffScreen
+        mayHaveDiedOffScreen = false
+        if (isErrorShown) lostPageUrl = committedUrl ?: lostPageUrl
+        isWebViewLost = true
+        dropPageCommands()
+        forgetHistory()
+        when {
+            isErrorShown -> Unit
+            isOffScreenLoss -> load(_pageUrl.value)
+            else -> onLoadError(WebLoadError(_pageUrl.value, LoadErrorCause.RendererGone))
+        }
+        _webViewGeneration.update { it + 1 }
+    }
+
+    /** Les ordres en attente visaient la page morte : la WebView neuve ne doit pas les recevoir. */
+    private fun dropPageCommands() {
+        val pending = generateSequence { _commands.tryReceive().getOrNull() }.toList()
+        pending.filterNot { it.targetsPage }.forEach { _commands.trySend(it) }
     }
 
     fun retry() = load(_pageUrl.value)
@@ -281,7 +365,7 @@ class BrowserViewModel(
      */
     fun onBack(canGoBack: Boolean) {
         autoHide.onUserActivity()
-        val shownPageUrl = committedUrl
+        val shownPageUrl = committedUrl ?: lostPageUrl
         when (_layers.value.backAction(canGoBack, pageUnderError(shownPageUrl))) {
             BackAction.DismissError -> shownPageUrl?.let(::showPreviousPage)
             BackAction.ExitFullscreen -> _commands.trySend(BrowserCommand.ExitFullscreen)
@@ -309,8 +393,13 @@ class BrowserViewModel(
         }
     }
 
-    /** L'écran d'erreur se retire : la page que la WebView n'a jamais quittée redevient visible, sans rechargement. */
+    /**
+     * L'écran d'erreur se retire : la page que la WebView n'a jamais quittée redevient visible, sans rechargement.
+     * Si son moteur est mort entre-temps ([lostPageUrl]), elle est rechargée.
+     */
     private fun showPreviousPage(url: String) {
+        val isPageLost = committedUrl == null
+        if (isPageLost) return load(url)
         setWarningOptionsOpen(false)
         _pageUrl.value = url
         _pageState.value = PageState.Loaded(siteLabelOf(url))
@@ -677,6 +766,7 @@ class BrowserViewModel(
 
     override fun onUrlChanged(url: String, canGoBack: Boolean, canGoForward: Boolean) {
         committedUrl = url
+        lostPageUrl = null
         val isOtherPage = url != _pageUrl.value
         if (isOtherPage) isPageForgotten = false
         _pageUrl.value = url
@@ -771,7 +861,8 @@ class BrowserViewModel(
         if (state is PageState.Error) pageTextFocus.onPageCovered()
         _pageState.value = state
         val isAllowed = state is PageState.Loading
-        if (isAllowed) _commands.trySend(BrowserCommand.Load(url))
+        // WebView en cours de remplacement : c'est la neuve qui chargera la page ([onWebViewReady]).
+        if (isAllowed && !isWebViewLost) _commands.trySend(BrowserCommand.Load(url))
     }
 
     private fun freshStateFor(url: String): PageState {
@@ -787,5 +878,6 @@ class BrowserViewModel(
         private const val STOP_TIMEOUT_MS = 5_000L
         val NOTICE_DURATION = 4.seconds
         val CURSOR_HELP_DURATION = 8.seconds
+        val OFF_SCREEN_LOSS_GRACE = 3.seconds
     }
 }

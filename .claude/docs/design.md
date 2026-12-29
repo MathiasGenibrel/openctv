@@ -97,7 +97,8 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
 - **Navigation / Loading** `6-4421` : toolbar (Actualiser → Arrêter), barre de progression **ondulée**
   sous la toolbar, LoadingIndicator M3 avec conteneur au centre + « Chargement de <site>… ».
 - **Navigation / Error** `6-4952` : illustration cookie 12, headlineMedium « Impossible d'atteindre
-  <site> », texte, boutons « Réessayer » (filled, focalisé) et « Accueil » (tonal).
+  <site> », texte, boutons « Réessayer » (filled, focalisé) et « Accueil » (tonal). Même écran quand le moteur de rendu
+  s'arrête : « La page a cessé de fonctionner », « Elle est sans doute trop lourde pour la TV. Réessayez, ou revenez à l'accueil. »
 - **Sécurité / HTTP — Avertissement** `89-900` : même structure que l'erreur (toolbar, illustration soft burst /
   cookie 12 de 80 dp `tertiaryContainer` + icône **`no_encryption`** 40 dp `onTertiaryContainer`), **pastille de gravité** `tertiaryContainer` /
   `onTertiaryContainer` (icône `warning` 18 dp, « Connexion non chiffrée (HTTP) »), headlineMedium « Cette page n'est

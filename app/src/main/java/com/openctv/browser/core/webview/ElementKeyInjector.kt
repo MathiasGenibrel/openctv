@@ -32,6 +32,13 @@ fun WebView.showSoftKeyboard() {
     imm?.showSoftInput(this, 0)
 }
 
+/** Ferme le clavier système s'il est ouvert sur un champ de cette page, sans rien demander au moteur. */
+internal fun WebView.hideSoftKeyboard() {
+    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+    val isKeyboardForThisPage = imm?.isActive(this) == true
+    if (isKeyboardForThisPage) imm?.hideSoftInputFromWindow(windowToken, 0)
+}
+
 /** Tab / Maj+Tab du mode éléments, bouclant en fin de page ([FocusWrap]) quand la vue le permet ; sinon appui simple. */
 fun WebView.sendTabWrapping(isBackwards: Boolean) {
     val aware = this as? PointerAwareWebView
