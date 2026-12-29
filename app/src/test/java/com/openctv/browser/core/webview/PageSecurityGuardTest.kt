@@ -23,6 +23,17 @@ class PageSecurityGuardTest {
     }
 
     @Test
+    fun `Given an IPv6 device over http When the user allows it Then its page shows and another address still warns`() {
+        val shown = "http://[fd00::1]:8080/"
+        val before = guard.checkShownPage(shown) { null }
+        exceptions.allowed += SiteException.Http("[fd00::1]")
+
+        assertThat(before).isEqualTo(ShownPageCheck.HttpNotAllowed(SecurityWarning.InsecureHttp(shown, "[fd00::1]")))
+        assertThat(guard.checkShownPage(shown) { null }).isEqualTo(ShownPageCheck.Verified)
+        assertThat(guard.checkShownPage("http://[fd00::2]/") { null }).isInstanceOf(ShownPageCheck.HttpNotAllowed::class.java)
+    }
+
+    @Test
     fun `Given a trusted certificate When the main page fails its check Then it proceeds`() {
         givenNasPageAcceptedDespiteItsCertificate()
     }

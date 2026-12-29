@@ -71,10 +71,14 @@ class ClearBrowsingData(
         ClearDataStep.Cache -> webData.clearCache()
     }
 
-    /** Les deux effacements sont tentés, même si le premier échoue : une URL oubliée sans historique vaut mieux que l'inverse. */
-    private suspend fun clearHistory(): Resource<Unit> {
+    /**
+     * Pages visitées et dernière page mémorisée : seule règle pour effacer l'historique, aussi appelée par « Tout effacer »
+     * de l'écran Historique. Les deux effacements sont tentés, même si le premier échoue : une URL oubliée sans historique
+     * vaut mieux que l'inverse.
+     */
+    suspend fun clearHistory(): Resource<Unit> = withContext(NonCancellable) {
         val entries = history.clear()
         val lastPage = settings.clearLastPage()
-        return if (entries is Resource.Error) entries else lastPage
+        if (entries is Resource.Error) entries else lastPage
     }
 }

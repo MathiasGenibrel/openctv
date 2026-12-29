@@ -48,16 +48,24 @@ class LocalNetworkHostTest {
     }
 
     @Test
-    fun `Given a public ipv4 When classified Then it opens in http but gets no local network note`() {
-        assertThat(isHttpByDefaultHost("8.8.8.8")).isTrue()
-        assertThat(isLocalNetworkHost("8.8.8.8")).isFalse()
+    fun `Given a public ip address When classified Then it opens in http but gets no local network note`() {
+        listOf("8.8.8.8", "[2001:db8::1]").forEach {
+            assertThat(isHttpByDefaultHost(it)).isTrue()
+            assertThat(isLocalNetworkHost(it)).isFalse()
+        }
     }
 
     @Test
-    fun `Given a single label or an ipv6 address When classified Then it is local but not opened in http by default`() {
-        listOf("nas", "[::1]", "[fd12::1]").forEach {
+    fun `Given a single label When classified Then it is local but not opened in http by default`() {
+        assertThat(isLocalNetworkHost("nas")).isTrue()
+        assertThat(isHttpByDefaultHost("nas")).isFalse()
+    }
+
+    @Test
+    fun `Given a private ipv6 address When classified Then it is local and opened in http like an ipv4`() {
+        listOf("[::1]", "[fd12::1]").forEach {
             assertThat(isLocalNetworkHost(it)).isTrue()
-            assertThat(isHttpByDefaultHost(it)).isFalse()
+            assertThat(isHttpByDefaultHost(it)).isTrue()
         }
     }
 }

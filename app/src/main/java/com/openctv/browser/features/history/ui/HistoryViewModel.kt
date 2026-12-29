@@ -47,10 +47,13 @@ data class HistoryUiState(
 /**
  * Écran Historique. Le ViewModel décide (contenu, dialogue, focus après retrait), la vue exécute.
  * Ouvrir une page est une décision de l'écran d'origine (accueil ou navigateur), pas d'ici.
+ * [clearHistory] : ce que « Tout effacer » efface, fourni par la racine de composition (les entrées et la dernière page
+ * mémorisée, que cette feature ne connaît pas).
  * [focusedEntryId] : entrée à refocaliser à l'ouverture (retour de la page qu'elle avait ouverte).
  */
 class HistoryViewModel(
     private val history: HistoryContract,
+    private val clearHistory: suspend () -> Resource<Unit>,
     private val focusedEntryId: Long? = null,
     private val today: () -> LocalDate = { LocalDate.now() },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
@@ -105,7 +108,7 @@ class HistoryViewModel(
     fun confirmClear() {
         isClearConfirmationOpen.value = false
         viewModelScope.launch {
-            val result = history.clear()
+            val result = clearHistory()
             val isFailed = result is Resource.Error
             isWriteFailed.value = isFailed
             _focus.value = if (isFailed) HistoryFocus.ClearAll else HistoryFocus.BackButton

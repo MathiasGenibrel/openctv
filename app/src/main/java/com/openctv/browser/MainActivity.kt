@@ -81,6 +81,9 @@ class MainActivity : ComponentActivity() {
     private val pageVisits: PageVisitsContract by inject()
     private val webData: WebDataContract by inject()
 
+    /** Effacement des données de navigation : une seule règle pour les Réglages et les deux écrans Historique. */
+    private val clearBrowsingData by lazy { ClearBrowsingData(history, recentSearches, settings, webData) }
+
     /** Filet de sécurité du focus : l'écran affiché s'y inscrit, l'Activity lui confie les touches que personne n'a prises. */
     private val focusRescue = FocusRescue()
 
@@ -160,7 +163,7 @@ class MainActivity : ComponentActivity() {
                             viewModel = viewModel {
                                 SettingsViewModel(
                                     settings, bookmarks, securityExceptions, pageZoom,
-                                    clearBrowsingData = ClearBrowsingData(history, recentSearches, settings, webData),
+                                    clearBrowsingData = clearBrowsingData,
                                 )
                             },
                             filterLists = filterListsStatus,
@@ -169,7 +172,9 @@ class MainActivity : ComponentActivity() {
                             onClose = { destination = Destination.Home },
                         )
                         is Destination.History -> HistoryScreen(
-                            viewModel = viewModel { HistoryViewModel(history, focusedEntryId = current.focusedEntryId) },
+                            viewModel = viewModel {
+                                HistoryViewModel(history, clearBrowsingData::clearHistory, focusedEntryId = current.focusedEntryId)
+                            },
                             // Retour depuis la page ouverte ramène ici, sur cette entrée (cf. Destination.Browser.returnTo).
                             onOpen = { entry -> destination = Destination.Browser(entry.url, openedFromHistoryEntry = entry.id) },
                             onClose = { destination = Destination.Home },
@@ -230,7 +235,15 @@ class MainActivity : ComponentActivity() {
                                 history = {
                                     ScopedViewModels("history") {
                                         HistoryScreen(
-                                            viewModel = viewModel { HistoryViewModel(history) },
+                                            viewModel = viewModel {
+                                                HistoryViewModel(
+                                                    history,
+                                                    clearHistory = {
+                                                        browser.forgetOpenPage()
+                                                        clearBrowsingData.clearHistory()
+                                                    },
+                                                )
+                                            },
                                             onOpen = { entry -> browser.onHistoryEntryChosen(entry.url) },
                                             onClose = browser::closeHistory,
                                         )

@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 
 /** Raison pour laquelle la validation n'a pas abouti ; affichée sous la barre. */
 enum class SearchProblem {
-    /** Mode « ajouter un favori » : la saisie n'est pas une adresse de site. */
+    /** Saisie refusée : pas une adresse de site (mode « ajouter un favori »), ou adresse illisible avec identifiants. */
     NotAnAddress,
 
     /** Mode « ajouter un favori » : le stockage a échoué. */
@@ -122,16 +122,19 @@ class SearchViewModel(
         ResolvedInput.Search(query, settings.current.searchEngine.searchUrl(query))
 
     private fun open(resolved: ResolvedInput) {
-        viewModelScope.launch {
-            // Mémorisation facultative : un échec de stockage n'empêche jamais la recherche.
-            if (resolved is ResolvedInput.Search) recents.record(resolved.query)
-            send(SearchEvent.Open(resolved.url))
+        when (resolved) {
+            is ResolvedInput.Url -> send(SearchEvent.Open(resolved.url))
+            is ResolvedInput.Search -> viewModelScope.launch {
+                // Mémorisation facultative : un échec de stockage n'empêche jamais la recherche.
+                recents.record(resolved.query)
+                send(SearchEvent.Open(resolved.url))
+            }
+            ResolvedInput.Invalid -> problem.value = SearchProblem.NotAnAddress
         }
     }
 
     private fun addBookmark(resolved: ResolvedInput) {
-        val isAddress = resolved is ResolvedInput.Url
-        if (!isAddress) {
+        if (resolved !is ResolvedInput.Url) {
             problem.value = SearchProblem.NotAnAddress
             return
         }
