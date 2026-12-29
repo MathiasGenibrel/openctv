@@ -15,8 +15,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.openctv.browser.core.designsystem.OpenCtvTheme
 import com.openctv.browser.core.designsystem.StartupScreen
@@ -105,6 +107,8 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Charge le moteur WebView en tâche de fond pendant l'écran de démarrage (sans effet s'il ne le gère pas).
         webViewFactory.warmUp(this)
+        // Listes de filtres périmées téléchargées au premier plan seulement, à chaque retour dans l'application.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { adBlock.refreshIfStale() } }
         setContent {
             CompositionLocalProvider(LocalFocusRescue provides focusRescue) { OpenCtvTheme {
                 // Destination hissée ici : l'accueil ouvre un site, le navigateur revient à l'accueil.
@@ -121,6 +125,13 @@ class MainActivity : ComponentActivity() {
                     pageStores.awaitRead()
                     value = true
                 }
+                // Filtres en cache prêts avant la première page, de démarrage ou restaurée après la mort du processus (attente
+                // bornée). Même valeur de départ, pour la même raison.
+                val areFiltersReady by produceState(initialValue = adBlock.areCachedListsLoaded) {
+                    settings.settings.first { it !is Resource.Loading }
+                    if (settings.current.isAdBlockEnabled) adBlock.awaitCachedLists()
+                    value = true
+                }
                 val filterListsState by adBlock.filterLists.collectAsStateWithLifecycle()
                 val filterListsStatus = FilterListsStatus(
                     lastUpdated = filterListsState.lastUpdated,
@@ -131,7 +142,9 @@ class MainActivity : ComponentActivity() {
                 // avec la destination) pour rendre le focus à l'élément quitté quand on y revient.
                 val home = viewModel { HomeViewModel(bookmarks, settings) }
                 // Écran OpenCTV tout de suite : la page de démarrage est lue (et la WebView prête) pendant ce temps.
-                val resolved = destination?.takeIf { it.isReady(arePageStoresRead) } ?: run {
+                // Seule une page attend ses stockages et les filtres : l'accueil, les Réglages et l'Historique s'affichent sans eux.
+                val isPageReady = arePageStoresRead && areFiltersReady
+                val resolved = destination?.takeIf { it.isReady(isPageReady) } ?: run {
                     StartupScreen()
                     return@OpenCtvTheme
                 }

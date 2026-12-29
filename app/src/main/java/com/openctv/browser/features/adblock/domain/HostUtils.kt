@@ -44,6 +44,18 @@ internal object HostUtils {
         return url.substring(hostStart, hostEnd).lowercase(Locale.ROOT)
     }
 
+    /** Domaine d'une règle, déjà en minuscules : ni joker, ni chemin, ni port, ni label vide (`.a`, `a.`, `a..b`). */
+    fun isPlainDomain(domain: String): Boolean {
+        var previous = '.'
+        for (c in domain) {
+            val isLabelChar = c in 'a'..'z' || c in '0'..'9' || c == '-'
+            val endsLabel = c == '.' && previous != '.'
+            if (!isLabelChar && !endsLabel) return false
+            previous = c
+        }
+        return previous != '.'
+    }
+
     /** Hôte lui-même puis chaque suffixe de domaine : a.b.c -> a.b.c, b.c, c. */
     inline fun forEachSuffix(host: String, action: (String) -> Boolean) {
         var start = 0

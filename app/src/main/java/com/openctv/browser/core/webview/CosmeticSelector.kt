@@ -29,18 +29,27 @@ object CosmeticSelector {
     private val WholePageSelectors = setOf("*", "html", "body", "head", ":root")
 
     fun isSafe(selector: String): Boolean {
-        val isTrimmed = selector == selector.trim()
         val hasValidLength = selector.isNotEmpty() && selector.length <= MaxLength
-        if (!isTrimmed || !hasValidLength) return false
-        if (!selector.all(::isAllowedChar)) return false
+        if (!hasValidLength) return false
+        // Seul blanc autorisé : l'espace, jamais aux extrémités.
+        val isTrimmed = selector.first() != ' ' && selector.last() != ' '
+        if (!isTrimmed) return false
+        var hasStructure = false
+        for (c in selector) {
+            val isAllowed = c.code < AllowedChars.size && AllowedChars[c.code]
+            if (!isAllowed) return false
+            if (StructuralChars[c.code]) hasStructure = true
+        }
         val lowered = selector.lowercase()
         if (ForbiddenWords.any { it in lowered }) return false
         if (lowered in WholePageSelectors) return false
-        return hasBalancedStructure(selector)
+        // `#id`, `.classe`, `div > p` : rien à apparier.
+        return !hasStructure || hasBalancedStructure(selector)
     }
 
     /** Découpe une liste `a, b` sur les virgules de premier niveau (pas celles de `:not(a, b)` ni d'un attribut). */
     fun splitList(text: String): List<String> {
+        if (',' !in text) return listOf(text.trim())
         val parts = ArrayList<String>(1)
         var depth = 0
         var quote = NoQuote
@@ -63,6 +72,10 @@ object CosmeticSelector {
     }
 
     private const val NoQuote = '\u0000'
+
+    /** Caractères acceptés, et ceux que [hasBalancedStructure] vérifie ; en tables : la liste entière y passe à chaque démarrage. */
+    private val AllowedChars = BooleanArray(128) { isAllowedChar(it.toChar()) }
+    private val StructuralChars = BooleanArray(128) { it.toChar() in "\"'[]():" }
 
     private fun isAllowedChar(c: Char): Boolean =
         c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in " _-.#>+~*:[]()=\"'^$|,"

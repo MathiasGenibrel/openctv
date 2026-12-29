@@ -40,7 +40,7 @@ class SecurityExceptionsImplTest {
 
     @Test
     fun `Given an exception allowed until the app is closed When the user closes it and Android keeps the process Then the warning comes back`() = runTest {
-        val exceptions = exceptions(FakeSiteExceptionsStore())
+        val exceptions = exceptions(FakeStringSetStore())
         exceptions.allow(http, isRemembered = false)
         exceptions.allow(certificate, isRemembered = true)
         runCurrent()

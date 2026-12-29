@@ -56,10 +56,11 @@ class CosmeticStyleGate(
     fun scriptToApply(url: String): String? {
         if (!isAllowed || isApplied) return null
         val host = SiteHost.of(url) ?: return null
-        isApplied = true
-        // Le script préparé peut valoir `null` (rien à masquer) : on ne le recalcule que pour un autre hôte.
-        val preparedForHost = prepared?.takeIf { it.host == host }
-        return if (preparedForHost != null) preparedForHost.script else scriptFor(url)
+        // Rien de préparé pour cet hôte : redirection, ou liste pas encore chargée à la requête (première page après le
+        // démarrage). Recalculé alors, en mémoire ; toujours rien : nouvel essai au rendu suivant (`onPageFinished`).
+        val script = prepared?.takeIf { it.host == host }?.script ?: scriptFor(url)
+        isApplied = script != null
+        return script
     }
 
     private fun scriptFor(pageUrl: String): String? = styleScript.build(source.selectionFor(pageUrl))

@@ -191,7 +191,8 @@ single<BookmarksContract> { BookmarksImpl(get()) }
      `addDocumentStartJavaScript` n'est **pas** utilisé : les règles dépendent de l'hôte, il faudrait enregistrer un
      script par hôte (asynchrone, sur le thread principal, en course avec la navigation) ou embarquer toute la liste
      dans un script qui la trie dans la page. Le script est donc préparé hors du thread principal (à la requête de la
-     page principale) pour l'hôte exact, puis évalué à son premier rendu.
+     page principale) pour l'hôte exact, puis évalué à son premier rendu. S'il n'y avait rien à masquer à la requête (liste
+     encore en chargement au démarrage), il est recalculé au rendu, puis à la fin de la page, en mémoire.
 - **Liste blanche des sélecteurs cosmétiques** (`CosmeticSelector.isSafe`, appliquée au parsing **et** à la
   construction du script) : caractères `A-Za-z0-9 _-.#>+~*:[]()="'^$|,` seulement ; 256 caractères au plus ; refus de
   `{ } ; @ \ < / !`, des non ASCII, de `url(`, `expression`, `javascript`, `import`, des pseudo-éléments, des

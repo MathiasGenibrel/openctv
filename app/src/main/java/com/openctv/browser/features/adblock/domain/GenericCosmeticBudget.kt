@@ -38,6 +38,9 @@ internal object GenericCosmeticBudget {
         "cookiefirst", "cookie-law-info", "moove_gdpr", "cc-window", "cc-banner", "cookie-script", "cookieconsent",
     )
 
+    /** [CmpVendors] par première lettre (noms ASCII) : à chaque position d'un nom, un ou deux fragments à comparer, pas tous. */
+    private val CmpVendorsByFirstChar = Array(128) { code -> CmpVendors.filter { it[0].code == code }.ifEmpty { null } }
+
     /** Mots qui désignent un bandeau de consentement : un nom de rang 2 contient au moins l'un d'eux. */
     private val ConsentWords = setOf(
         "cookie", "cookies", "consent", "gdpr", "rgpd", "cnil", "lgpd", "dsgvo", "rodo", "privacy",
@@ -55,33 +58,46 @@ internal object GenericCosmeticBudget {
 
     /** [selectors] tels quels s'ils tiennent dans [MaxChars] ; sinon les plus utiles, dans l'ordre d'impact. */
     fun select(selectors: Collection<String>): List<String> {
-        val total = selectors.sumOf(CosmeticStyleScript::encodedLengthOf)
-        if (total <= MaxChars) return selectors.toList()
-        // Rang calculé une fois par sélecteur, pas à chaque comparaison du tri : il est rejoué à chaque démarrage.
-        val ranked = selectors.map { RankedSelector(it, rankOf(it)) }
-            .sortedWith(compareBy<RankedSelector> { it.rank }.thenBy { it.selector.length })
+        if (fitsBudget(selectors)) return selectors.toList()
+        // Rejoué à chaque démarrage sur ~15 000 sélecteurs : rangés par rang puis par longueur, sans tri comparatif, et
+        // seulement jusqu'au rang où le budget est plein. L'ordre de la liste est gardé à rang et longueur égaux.
+        val byRank = List(RankComplex + 1) { ArrayList<String>() }
+        for (selector in selectors) byRank[rankOf(selector)] += selector
         val kept = ArrayList<String>()
         var chars = 0
-        for ((selector, _) in ranked) {
-            val length = CosmeticStyleScript.encodedLengthOf(selector)
-            if (chars + length > MaxChars) break
-            kept += selector
-            chars += length
+        for (sameRank in byRank) {
+            for (sameLength in sameRank.groupBy { it.length }.toSortedMap().values) {
+                for (selector in sameLength) {
+                    chars += CosmeticStyleScript.encodedLengthOf(selector)
+                    if (chars > MaxChars) return kept
+                    kept += selector
+                }
+            }
         }
         return kept
     }
 
-    private data class RankedSelector(val selector: String, val rank: Int)
+    private fun fitsBudget(selectors: Collection<String>): Boolean {
+        var chars = 0
+        for (selector in selectors) {
+            chars += CosmeticStyleScript.encodedLengthOf(selector)
+            if (chars > MaxChars) return false
+        }
+        return true
+    }
 
     private fun rankOf(selector: String): Int {
         val name = simpleNameOf(selector) ?: return RankComplex
-        val lowered = name.lowercase()
-        val isVendor = CmpVendors.any { it in lowered }
-        if (isVendor) return RankVendor
-        val words = wordsOf(name)
-        val isOnlyBannerWords = words.all { it in BannerWords }
-        val mentionsConsent = words.any { word -> ConsentWords.any { word.startsWith(it) } }
-        return if (isOnlyBannerWords && mentionsConsent) RankBannerWords else RankSimple
+        if (isVendorName(name.lowercase())) return RankVendor
+        return if (isBannerName(name)) RankBannerWords else RankSimple
+    }
+
+    private fun isVendorName(lowered: String): Boolean {
+        for (i in lowered.indices) {
+            val candidates = CmpVendorsByFirstChar[lowered[i].code] ?: continue
+            if (candidates.any { lowered.startsWith(it, i) }) return true
+        }
+        return false
     }
 
     /** Nom d'un sélecteur `#id` ou `.classe` seul ; `null` pour tout autre sélecteur. */
@@ -93,21 +109,24 @@ internal object GenericCosmeticBudget {
         return name.takeIf { isIdentifier }
     }
 
-    /** Mots en minuscules d'un nom : séparés par `-`, `_` ou une majuscule (`cookieConsent_bar` → cookie, consent, bar). */
-    private fun wordsOf(name: String): List<String> {
-        val words = ArrayList<String>()
-        val current = StringBuilder()
-        for (i in name.indices) {
-            val c = name[i]
-            val isSeparator = c == '-' || c == '_'
-            val startsCamelWord = c.isUpperCase() && i > 0 && !name[i - 1].isUpperCase()
-            if ((isSeparator || startsCamelWord) && current.isNotEmpty()) {
-                words += current.toString()
-                current.clear()
+    /**
+     * `true` si [name] n'est fait que de [BannerWords], dont un de [ConsentWords]. Mots séparés par `-`, `_` ou une
+     * majuscule (`cookieConsent_bar` → cookie, consent, bar) ; le premier mot étranger décide, le reste n'est pas lu.
+     */
+    private fun isBannerName(name: String): Boolean {
+        var mentionsConsent = false
+        var start = 0
+        for (i in 0..name.length) {
+            val isSeparator = i == name.length || name[i] == '-' || name[i] == '_'
+            val startsCamelWord = !isSeparator && i > start && name[i] in 'A'..'Z' && name[i - 1] !in 'A'..'Z'
+            if (!isSeparator && !startsCamelWord) continue
+            if (i > start) {
+                val word = name.substring(start, i).lowercase()
+                if (word !in BannerWords) return false
+                mentionsConsent = mentionsConsent || ConsentWords.any { word.startsWith(it) }
             }
-            if (!isSeparator) current.append(c.lowercaseChar())
+            start = if (isSeparator) i + 1 else i
         }
-        if (current.isNotEmpty()) words += current.toString()
-        return words
+        return mentionsConsent
     }
 }

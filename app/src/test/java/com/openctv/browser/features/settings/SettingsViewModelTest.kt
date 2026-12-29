@@ -230,7 +230,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `Given unreadable security exceptions and site zooms When Settings opens Then it does not claim there are none`() = runTest {
-        val unreadableExceptions = object : SecurityExceptionsContract by NoSecurityExceptions {
+        val unreadableExceptions = object : SecurityExceptionsContract by FakeSecurityExceptions() {
             override val persisted = MutableStateFlow<Resource<List<SiteException>>>(Resource.Error("illisible"))
         }
         val unreadableZooms = object : PageZoomContract by FakePageZoom() {

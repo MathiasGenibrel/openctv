@@ -13,9 +13,10 @@ import com.openctv.browser.core.webview.WebNavigationPolicy
 sealed interface Destination {
     /**
      * Peut-elle s'afficher ? Une page (de démarrage, restaurée, ouverte dès l'accueil affiché) attend la lecture de ses
-     * stockages ([PageStores]), l'écran de démarrage restant à sa place. Les autres écrans n'en dépendent pas.
+     * stockages ([PageStores]) et les filtres en cache, l'écran de démarrage restant à sa place. Les autres écrans n'en
+     * dépendent pas.
      */
-    fun isReady(arePageStoresRead: Boolean): Boolean = this !is Browser || arePageStoresRead
+    fun isReady(isPageReady: Boolean): Boolean = this !is Browser || isPageReady
 
     data object Home : Destination
     data object Settings : Destination

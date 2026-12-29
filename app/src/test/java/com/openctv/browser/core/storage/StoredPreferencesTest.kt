@@ -47,6 +47,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -69,6 +70,19 @@ class StoredPreferencesTest {
         mockk<Context> {
             every { applicationContext } returns this@mockk
             every { filesDir } returns folder.root
+        }
+    }
+
+    /**
+     * `preferencesDataStore` n'ouvre un fichier qu'une fois par processus : un autre test du graphe Koin a pu l'ouvrir sur son
+     * propre dossier. Chaque module repart ici d'un processus neuf, comme l'app après une mise à jour.
+     */
+    @Before
+    fun startAsANewProcess() {
+        PreferenceFiles.forEach { moduleFile ->
+            val delegate = Class.forName(moduleFile).declaredFields.single { it.name.endsWith("DataStore\$delegate") }
+                .apply { isAccessible = true }.get(null)!!
+            delegate.javaClass.getDeclaredField("INSTANCE").apply { isAccessible = true }.set(delegate, null)
         }
     }
 
@@ -154,5 +168,13 @@ class StoredPreferencesTest {
         assertThat(exceptions.allow(nas, isRemembered = true)).isEqualTo(Resource.Success(Unit))
         val saved = withTimeout(5.seconds) { exceptions.persisted.first { it is Resource.Success && it.data.isNotEmpty() } }
         assertThat(saved).isEqualTo(Resource.Success(listOf(nas)))
+    }
+
+    private companion object {
+        /** Fichiers Kotlin des modules qui déclarent un `localPreferences`. */
+        val PreferenceFiles = listOf(
+            "features.settings.di.SettingsModuleKt", "core.security.SecurityModuleKt", "core.zoom.ZoomModuleKt",
+            "core.navmode.NavigationModeModuleKt", "features.adblock.di.AdBlockModuleKt", "features.search.di.SearchModuleKt",
+        ).map { "com.openctv.browser.$it" }
     }
 }

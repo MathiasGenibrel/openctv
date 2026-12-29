@@ -93,6 +93,36 @@ class CosmeticStyleGateTest {
     }
 
     @Test
+    fun `Given a page requested before the lists were loaded When it is rendered Then its banners are still hidden`() {
+        var isListLoaded = false
+        val gate = CosmeticStyleGate({ if (isListLoaded) CosmeticSelection(listOf(".cookie-banner"), emptyList()) else CosmeticSelection.EMPTY })
+        gate.onMainFrameRequest("https://news.example.org/a")
+        gate.onPageStarted("https://news.example.org/a")
+        isListLoaded = true
+
+        val script = gate.scriptToApply("https://news.example.org/a")
+
+        assertThat(script).contains(".cookie-banner")
+    }
+
+    @Test
+    fun `Given lists loaded only after the first render When the page finishes Then its banners are hidden once`() {
+        var isListLoaded = false
+        val gate = CosmeticStyleGate({ if (isListLoaded) CosmeticSelection(listOf(".cookie-banner"), emptyList()) else CosmeticSelection.EMPTY })
+        gate.onMainFrameRequest("https://news.example.org/a")
+        gate.onPageStarted("https://news.example.org/a")
+        val atFirstRender = gate.scriptToApply("https://news.example.org/a")
+        isListLoaded = true
+
+        val atPageEnd = gate.scriptToApply("https://news.example.org/a")
+        val afterwards = gate.scriptToApply("https://news.example.org/a")
+
+        assertThat(atFirstRender).isNull()
+        assertThat(atPageEnd).contains(".cookie-banner")
+        assertThat(afterwards).isNull()
+    }
+
+    @Test
     fun `Given a styled page When the next page starts Then that page gets its own style`() {
         open("https://news.example.org/a")
         gate.scriptToApply("https://news.example.org/a")

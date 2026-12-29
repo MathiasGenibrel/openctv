@@ -6,6 +6,7 @@ import com.openctv.browser.core.common.TestDispatcherProvider
 import com.openctv.browser.features.adblock.data.AdBlockImpl
 import com.openctv.browser.features.adblock.data.DisabledSitesStore
 import com.openctv.browser.features.adblock.data.FileFilterListCache
+import com.openctv.browser.features.adblock.data.FilterListCache
 import com.openctv.browser.features.adblock.data.FilterListFetcher
 import com.openctv.browser.features.adblock.data.FilterListId
 import com.openctv.browser.features.adblock.domain.BlockedRequestCounter
@@ -16,9 +17,11 @@ import java.io.IOException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,9 +29,13 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -43,17 +50,25 @@ class AdBlockImplTest {
     val folder = TemporaryFolder()
 
     private val now = Instant.parse("2026-10-20T12:00:00Z")
-    private val clock = Clock.fixed(now, ZoneOffset.UTC)
+    private var testScheduler: TestCoroutineScheduler? = null
+
+    /** Horloge de la TV : suit le temps virtuel du test (délais, jours passés en veille). */
+    private val clock = object : Clock() {
+        override fun instant(): Instant = now.plusMillis(testScheduler?.currentTime ?: 0)
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId): Clock = this
+    }
     private val engine = DefaultAdBlockEngine()
     private val counter = BlockedRequestCounter()
     private val sitesStore = InMemorySitesStore()
     private val cacheDir by lazy { folder.newFolder() }
     private val cache by lazy { FileFilterListCache(cacheDir, clock) }
 
-    private var downloads = 0
+    private val requestedLists = mutableListOf<FilterListId>()
+    private val downloads get() = requestedLists.size
     private var download: (FilterListId) -> String = { error("réseau non prévu") }
     private val fetcher = FilterListFetcher { list ->
-        downloads++
+        requestedLists += list
         ByteArrayInputStream(download(list).toByteArray())
     }
 
@@ -62,7 +77,11 @@ class AdBlockImplTest {
     @After
     fun stopApp() = appScopes.forEach { it.cancel() }
 
-    private fun TestScope.adBlock(sitesStore: DisabledSitesStore = this@AdBlockImplTest.sitesStore): AdBlockImpl {
+    private fun TestScope.adBlock(
+        sitesStore: DisabledSitesStore = this@AdBlockImplTest.sitesStore,
+        cache: FilterListCache = this@AdBlockImplTest.cache,
+    ): AdBlockImpl {
+        this@AdBlockImplTest.testScheduler = testScheduler
         val dispatcher = StandardTestDispatcher(testScheduler)
         val appScope = CoroutineScope(SupervisorJob() + dispatcher).also(appScopes::add)
         return AdBlockImpl(
@@ -86,6 +105,12 @@ class AdBlockImplTest {
         }
     }
 
+    /** L'application passe au premier plan, comme dans MainActivity ; annuler le job la fait quitter l'écran. */
+    private fun show(adBlock: AdBlockImpl): Job {
+        adBlock.start()
+        return appScopes.last().launch { adBlock.refreshIfStale() }
+    }
+
     private fun isBlocked(url: String, page: String = "https://site.org/") = engine.shouldBlock(url, page)
 
     @Test
@@ -95,7 +120,7 @@ class AdBlockImplTest {
         val adBlock = adBlock()
 
         // When
-        adBlock.start()
+        show(adBlock)
         advanceUntilIdle()
 
         // Then
@@ -112,7 +137,7 @@ class AdBlockImplTest {
         val adBlock = adBlock()
 
         // When
-        adBlock.start()
+        show(adBlock)
         advanceUntilIdle()
 
         // Then
@@ -128,7 +153,7 @@ class AdBlockImplTest {
         val adBlock = adBlock()
 
         // When
-        adBlock.start()
+        show(adBlock)
         advanceUntilIdle()
 
         // Then
@@ -360,7 +385,7 @@ class AdBlockImplTest {
     }
 
     @Test
-    fun `Given the cookie list is the only stale one When the app starts Then it is refreshed`() = runTest {
+    fun `Given the cookie list is the only stale one When the app starts Then it alone is downloaded again`() = runTest {
         // Given
         cachedList("||ads.example.com^\n", age = Duration.ofDays(1))
         File(cacheDir, FilterListId.EasyListCookie.cacheFileName).setLastModified(now.minus(Duration.ofDays(10)).toEpochMilli())
@@ -368,12 +393,206 @@ class AdBlockImplTest {
         val adBlock = adBlock()
 
         // When
-        adBlock.start()
+        show(adBlock)
         advanceUntilIdle()
 
         // Then
-        assertThat(downloads).isGreaterThan(0)
+        assertThat(requestedLists).containsExactly(FilterListId.EasyListCookie)
         assertThat(engine.cosmeticSelectionFor("https://site.org/").generic).containsExactly(".fresh")
+    }
+
+    @Test
+    fun `Given the TV offline at startup When the network comes back while the app stays open Then ads get blocked without any action`() = runTest {
+        // Given
+        download = { throw IOException("Unable to resolve host") }
+        val adBlock = adBlock()
+        show(adBlock)
+        runCurrent()
+
+        // When
+        download = { "||ads.example.com^\n" }
+        advanceTimeBy(Duration.ofSeconds(31).toMillis())
+
+        // Then
+        assertThat(isBlocked("https://ads.example.com/banner.js")).isTrue()
+        assertThat(adBlock.filterLists.value.error).isNull()
+        assertThat(adBlock.filterLists.value.lastUpdated).isNotNull()
+    }
+
+    @Test
+    fun `Given a server down for good When the app stays open Then only a few spaced attempts are made`() = runTest {
+        // Given
+        download = { throw IOException("HTTP 503") }
+        cachedList("||ads.example.com^\n", age = Duration.ofDays(1))
+        File(cacheDir, FilterListId.EasyListCookie.cacheFileName).delete()
+        val adBlock = adBlock()
+
+        // When
+        show(adBlock)
+        advanceTimeBy(Duration.ofDays(2).toMillis())
+
+        // Then : un essai, puis trois reprises, jamais pour EasyList qui est à jour
+        assertThat(requestedLists).containsExactlyElementsIn(List(4) { FilterListId.EasyListCookie })
+        assertThat(adBlock.filterLists.value.error).isEqualTo("HTTP 503")
+    }
+
+    @Test
+    fun `Given a failed download When the user leaves the app Then nothing is retried until they come back`() = runTest {
+        // Given
+        download = { throw IOException("Unable to resolve host") }
+        val adBlock = adBlock()
+        val visit = show(adBlock)
+        runCurrent()
+        visit.cancel()
+        requestedLists.clear()
+
+        // When
+        advanceTimeBy(Duration.ofHours(1).toMillis())
+        val whileAway = downloads
+        download = { "||ads.example.com^\n" }
+        show(adBlock)
+        runCurrent()
+
+        // Then
+        assertThat(whileAway).isEqualTo(0)
+        assertThat(isBlocked("https://ads.example.com/banner.js")).isTrue()
+    }
+
+    @Test
+    fun `Given a failed download When the user leaves and reopens the app in a row Then the server is not asked each time`() = runTest {
+        // Given
+        download = { throw IOException("HTTP 503") }
+        val adBlock = adBlock()
+        show(adBlock).also { runCurrent() }.cancel()
+        requestedLists.clear()
+
+        // When
+        repeat(5) {
+            advanceTimeBy(Duration.ofSeconds(2).toMillis())
+            show(adBlock).also { runCurrent() }.cancel()
+        }
+        val whileReopening = downloads
+        show(adBlock)
+        advanceTimeBy(Duration.ofSeconds(31).toMillis())
+
+        // Then
+        assertThat(whileReopening).isEqualTo(0)
+        assertThat(requestedLists).containsExactlyElementsIn(FilterListId.entries)
+    }
+
+    @Test
+    fun `Given an app kept in memory for days When the user comes back Then the outdated lists are refreshed`() = runTest {
+        // Given
+        cachedList("||old-ads.example.com^\n", age = Duration.ofDays(1))
+        download = { "||new-ads.example.com^\n" }
+        val adBlock = adBlock()
+        show(adBlock)
+        runCurrent()
+        val onFirstVisit = downloads
+
+        // When
+        advanceTimeBy(Duration.ofDays(5).toMillis())
+        show(adBlock)
+        runCurrent()
+
+        // Then
+        assertThat(onFirstVisit).isEqualTo(0)
+        assertThat(isBlocked("https://new-ads.example.com/x")).isTrue()
+    }
+
+    @Test
+    fun `Given a recent but empty cached list When the app starts Then that list is downloaded again`() = runTest {
+        // Given : TV débranchée juste après un téléchargement
+        cachedList("", age = Duration.ofHours(1))
+        download = { "||ads.example.com^\n" }
+        val adBlock = adBlock()
+
+        // When
+        show(adBlock)
+        advanceUntilIdle()
+
+        // Then
+        assertThat(requestedLists).containsExactly(FilterListId.EasyList)
+        assertThat(isBlocked("https://ads.example.com/banner.js")).isTrue()
+    }
+
+    @Test
+    fun `Given recent but unreadable lists and the TV offline When the app starts Then they are not shown as up to date`() = runTest {
+        // Given
+        cachedList("||ads.example.com^\n", age = Duration.ofHours(1))
+        download = { throw IOException("Unable to resolve host") }
+        val unreadableCache = object : FilterListCache by cache {
+            override fun <T> readLines(list: FilterListId, block: (Sequence<String>) -> T): T? = throw IOException("I/O error")
+        }
+        val adBlock = adBlock(cache = unreadableCache)
+
+        // When
+        show(adBlock)
+        runCurrent()
+
+        // Then
+        assertThat(requestedLists).containsExactlyElementsIn(FilterListId.entries)
+        assertThat(adBlock.filterLists.value.lastUpdated).isNull()
+        assertThat(adBlock.filterLists.value.error).isEqualTo("Unable to resolve host")
+    }
+
+    @Test
+    fun `Given lists in cache When a start page waits for them Then it opens with ads already blocked`() = runTest {
+        // Given
+        cachedList("||ads.example.com^\n", age = Duration.ofDays(1), cookieContent = "##.cookie-banner\n")
+        val adBlock = adBlock()
+        adBlock.start()
+
+        // When
+        adBlock.awaitCachedLists()
+
+        // Then
+        assertThat(isBlocked("https://ads.example.com/banner.js")).isTrue()
+        assertThat(engine.cosmeticSelectionFor("https://site.org/").generic).containsExactly(".cookie-banner")
+        assertThat(currentTime).isEqualTo(0)
+    }
+
+    @Test
+    fun `Given lists still loading When a start page waits for them Then it opens after 300 ms at most`() = runTest {
+        // Given : chargement jamais terminé
+        val adBlock = adBlock()
+
+        // When
+        adBlock.awaitCachedLists()
+
+        // Then
+        assertThat(currentTime).isEqualTo(300)
+        assertThat(adBlock.areCachedListsLoaded).isFalse()
+    }
+
+    @Test
+    fun `Given lists in cache When a page is shown again after they are loaded Then only the first one had to wait`() = runTest {
+        // Given
+        cachedList("||ads.example.com^\n", age = Duration.ofDays(1))
+        val adBlock = adBlock()
+        adBlock.start()
+        val atProcessStart = adBlock.areCachedListsLoaded
+
+        // When
+        advanceUntilIdle()
+
+        // Then : une page restaurée après la mort du processus attend, une activité simplement recréée non
+        assertThat(atProcessStart).isFalse()
+        assertThat(adBlock.areCachedListsLoaded).isTrue()
+    }
+
+    @Test
+    fun `Given a first launch without any list When a page is opened Then there is nothing to wait for`() = runTest {
+        // Given
+        val adBlock = adBlock()
+        adBlock.start()
+
+        // When
+        adBlock.awaitCachedLists()
+
+        // Then
+        assertThat(adBlock.areCachedListsLoaded).isTrue()
+        assertThat(currentTime).isEqualTo(0)
     }
 
     @Test

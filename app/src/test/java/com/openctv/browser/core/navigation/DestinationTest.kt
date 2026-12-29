@@ -59,9 +59,9 @@ class DestinationTest {
         val page = Destination.Browser("http://192.168.1.10/")
         val screens = listOf(Destination.Home, Destination.Settings, Destination.History())
 
-        assertThat(page.isReady(arePageStoresRead = false)).isFalse()
-        assertThat(page.isReady(arePageStoresRead = true)).isTrue()
-        screens.forEach { assertThat(it.isReady(arePageStoresRead = false)).isTrue() }
+        assertThat(page.isReady(isPageReady = false)).isFalse()
+        assertThat(page.isReady(isPageReady = true)).isTrue()
+        screens.forEach { assertThat(it.isReady(isPageReady = false)).isTrue() }
     }
 
     @Test
