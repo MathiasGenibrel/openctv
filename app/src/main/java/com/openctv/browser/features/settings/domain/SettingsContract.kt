@@ -20,6 +20,9 @@ interface SettingsContract {
      */
     val current: Settings get() = settings.value.orDefaults()
 
+    /** Zoom des pages sans zoom propre, seul : à jour dès que [settings] l'est, il suit les Réglages. */
+    val pageZoom: StateFlow<PageZoom>
+
     /** URL à ouvrir au lancement, `null` = accueil (y compris si le stockage est illisible). Attend la lecture. */
     suspend fun launchUrl(): String?
 

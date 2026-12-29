@@ -5,7 +5,6 @@ import android.content.Context
 import android.view.ViewGroup
 import android.webkit.WebSettings
 import android.webkit.WebView
-import com.openctv.browser.core.security.NoSecurityExceptions
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
@@ -23,9 +22,9 @@ import java.util.concurrent.Executors
  * l'utilisateur (hôte + empreinte) pour la page principale : voir [SecureWebViewClient].
  */
 class LockedWebViewFactory(
-    private val requestInterceptor: RequestInterceptor = RequestInterceptor.PassThrough,
-    private val securityExceptions: SecurityExceptionsContract = NoSecurityExceptions,
-    private val cosmetics: CosmeticSelectionSource = CosmeticSelectionSource.None,
+    private val requestInterceptor: RequestInterceptor,
+    private val securityExceptions: SecurityExceptionsContract,
+    private val cosmetics: CosmeticSelectionSource,
 ) {
     /**
      * Pré-chauffe le moteur (chargement du fournisseur WebView) hors du thread principal, pour que la création

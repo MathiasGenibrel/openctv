@@ -31,6 +31,11 @@ paramètre ; aucune feature n'appelle Koin (`KoinPlatform`, `get()`) directement
 Exception : le `HomeViewModel` vit avec l'activité (l'accueil est la racine de la navigation) pour
 mémoriser l'élément focalisé et le restaurer au retour (`HomeFocus`).
 
+Un oubli de câblage ne doit pas attendre la TV pour se voir : un ViewModel ou une fabrique n'a **pas de valeur par défaut
+vide** pour un contrat (la compilation échoue ; les tests ont leur propre fabrique, `BrowserViewModelFactory.kt`), et
+`AppModulesTest` résout, sur le vrai graphe Koin, chaque `by inject()` de `MainActivity`. Une lambda donnée à un ViewModel ne
+capture pas l'activité (le ViewModel survit à sa recréation) : seulement des contrats, copiés dans des variables locales.
+
 ## Surcouches
 Un écran qui doit rester vivant sous un autre (la page web sous la saisie d'adresse : WebView,
 historique, défilement) ne change pas de destination : il affiche une **surcouche**. Son ViewModel en
@@ -51,6 +56,7 @@ Cette carte est la cible, créée au fil des tâches (déjà en place : `core/co
 | `core/webview/` | Fabrique de la `WebView` **verrouillée** (réglages de sécurité centralisés), `WebViewClient`/`WebChromeClient` de base, gestion du plein écran vidéo, masquage des bandeaux de cookies (`CosmeticSelector` : liste blanche, `CosmeticStyleScript` : script constant et budget, `CosmeticStyleGate` : quand l'appliquer, Kotlin pur). Un seul endroit configure la WebView. Décisions de sécurité de la page principale (HTTP, SSL, page affichée) dans `PageSecurityGuard`, Kotlin pur. Effacement des données du moteur (cookies, stockage web, cache) : `WebDataContract` (`WebViewDataCleaner`), consommé par les Réglages. |
 | `core/security/` | Exceptions de sécurité accordées par l'utilisateur (`SecurityExceptionsContract` : HTTP par hôte, certificat par hôte + empreinte SHA-256), session en mémoire + DataStore local ; `SiteHost` (hôte exact, parseur strict) |
 | `core/zoom/` | Zoom des pages : niveaux (`PageZoom` : 100 % = 960 px, 75 %, 67 %, 50 % = 1920 px), zoom propre à un site (`PageZoomContract` : DataStore local, hôte exact `SiteHost`) et niveau effectif d'une page (`effectiveZoom` : zoom du site, sinon niveau par défaut de `Settings.pageZoom`). La mise en page zoomée de la WebView (`pageZoomLayout`) et l'échelle de la vue (`PointerAwareWebView.applyPageZoom`) sont dans `core/webview/` ; `PointerAwareWebView` est le seul endroit qui convertit les coordonnées de l'écran en coordonnées de la vue (`toViewCoordinate`, `scrollByOnScreen`) : le curseur ne parle qu'en pixels de l'écran. |
+| `core/navigation/` | `Destination` (écran courant, hissé dans `MainActivity`, sauvegardé) et portée de ViewModels de chaque destination. `PageStores` : stockages lus avant d'ouvrir une page (réglages, exceptions, zooms, modes), dont la liste (`core/di/AppModule`) est aussi celle des préchargements de l'Application ; seule une page les attend (`Destination.isReady`), l'accueil s'affiche sans eux. |
 | `core/history/` | `PageVisitsContract` : le navigateur y enregistre les pages affichées, sans connaître `features/history` qui l'implémente |
 | `core/remote/` | Table unique des touches « confort » de la télécommande (`RemoteKeyMap` → `RemoteAction`, Kotlin pur) et leur traduction Compose (`dispatchRemoteAction`). Filet du focus `FocusRescue` (Kotlin pur) : une touche de la croix ou de `RemoteKeyMap` que personne n'a prise faute d'élément focalisé rend le focus à l'écran inscrit (`PageFocusRescuer`, le navigateur) et est rejouée (sauf OK / Entrée : le focus rendu suffit, jamais d'activation d'un élément non visé) ; `MainActivity.dispatchKeyEvent` n'en est que l'adaptateur. Dépend de `core/webview` (commandes média, sens de défilement), jamais l'inverse. |
 | `core/navmode/` | Mode de navigation par site (`NavigationModeContract` : curseur par défaut, ou éléments à la Tab), hôtes exacts en mode éléments mémorisés dans DataStore ; `navigationModeOf(url, hôtes)` |

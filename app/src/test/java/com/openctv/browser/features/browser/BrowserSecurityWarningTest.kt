@@ -60,6 +60,21 @@ class BrowserSecurityWarningTest {
     }
 
     @Test
+    fun `Given an http page shown for this session only When Android kills the app and the user comes back Then the warning shows again`() = runTest {
+        val beforeKill = viewModel(httpUrl)
+        beforeKill.onWebViewReady()
+        beforeKill.continueDespiteWarning(isRemembered = false)
+        assertThat(beforeKill.pageState.value).isInstanceOf(PageState.Loading::class.java)
+
+        // La page restaurée est celle affichée ; l'exception de session, elle, a disparu avec le processus.
+        val restored = viewModel(beforeKill.pageUrl.value)
+        restored.onWebViewReady()
+
+        assertThat((restored.pageState.value as PageState.Error).warning).isEqualTo(SecurityWarning.InsecureHttp(httpUrl, "192.168.1.10"))
+        restored.commands.test { expectNoEvents() }
+    }
+
+    @Test
     fun `Given a warning with its options open When the user presses Up Then the focus moves up inside the warning first`() = runTest {
         val viewModel = viewModel(httpUrl)
         viewModel.onWebViewReady()

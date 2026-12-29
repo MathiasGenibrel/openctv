@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Devices
@@ -329,7 +330,10 @@ private fun HistoryRow(
 private fun dayText(label: DayLabel): String = when (label) {
     DayLabel.Today -> stringResource(R.string.history_today)
     DayLabel.Yesterday -> stringResource(R.string.history_yesterday)
-    is DayLabel.On -> remember(label) { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(label.date) }
+    // La configuration aussi pour clé : la langue de la TV peut changer sans que l'activité soit recréée.
+    is DayLabel.On -> remember(label, LocalConfiguration.current) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(label.date)
+    }
 }
 
 @Composable

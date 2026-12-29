@@ -24,10 +24,20 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.OpenCTV">
 
+        <!-- Aucune statistique d'usage du moteur WebView envoyée à Google, quel que soit le réglage de la TV. Ses rapports de
+             plantage ne se coupent pas d'ici : ils dépendent de « Utilisation et diagnostics » (cf. product.md, enjeu 3). -->
+        <meta-data
+            android:name="android.webkit.WebView.MetricsOptOut"
+            android:value="true" />
+
+        <!-- configChanges : une télécommande ou un clavier Bluetooth qui se (dé)connecte, la langue, la densité… ne recréent
+             pas l'activité. La WebView survit (historique, formulaire, vidéo) et Compose relit la configuration. Seule la
+             taille du texte (fontScale) la recrée, exprès : le moteur ne la lit qu'à la création de la WebView. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:theme="@style/Theme.OpenCTV.Starting"
+            android:configChanges="keyboard|keyboardHidden|navigation|touchscreen|uiMode|locale|layoutDirection|fontWeightAdjustment|density|orientation|screenSize|smallestScreenSize|screenLayout|colorMode"
             android:screenOrientation="landscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

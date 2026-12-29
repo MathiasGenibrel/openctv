@@ -15,6 +15,7 @@ import com.openctv.browser.features.settings.domain.SearchEngine
 import com.openctv.browser.features.settings.domain.Settings
 import com.openctv.browser.features.settings.domain.StartPage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -47,6 +48,19 @@ class SettingsImplTest {
 
         assertThat(repository.launchUrl()).isNull()
         assertThat(repository.settings.value).isEqualTo(Resource.Success(Settings()))
+    }
+
+    @Test
+    fun `Given a default zoom chosen in the Settings When a page opens as soon as they are read Then it already has that zoom`() = runTest {
+        val repository = impl(FakeSettingsStore(Settings(pageZoom = PageZoom.Half)))
+        assertThat(repository.pageZoom.value).isEqualTo(PageZoom.Default)
+
+        repository.settings.first { it !is Resource.Loading }
+        assertThat(repository.pageZoom.value).isEqualTo(PageZoom.Half)
+
+        repository.setPageZoom(PageZoom.ThreeQuarters)
+        runCurrent()
+        assertThat(repository.pageZoom.value).isEqualTo(PageZoom.ThreeQuarters)
     }
 
     @Test
