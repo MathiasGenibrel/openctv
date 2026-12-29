@@ -74,6 +74,7 @@ import com.openctv.browser.core.designsystem.OpenCtvColors
 import com.openctv.browser.core.designsystem.OpenCtvIconButton
 import com.openctv.browser.core.designsystem.OpenCtvIcons
 import com.openctv.browser.core.designsystem.OpenCtvShapes
+import com.openctv.browser.core.designsystem.OpenCtvSnackbar
 import com.openctv.browser.core.designsystem.OpenCtvTheme
 import com.openctv.browser.core.designsystem.OverscanSafeArea
 import com.openctv.browser.core.designsystem.asShape
@@ -104,6 +105,7 @@ fun HomeScreen(
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val searchEngineName by viewModel.searchEngineName.collectAsStateWithLifecycle()
     val isExitHintVisible by viewModel.isExitHintVisible.collectAsStateWithLifecycle()
+    val isRemoveFailed by viewModel.isRemoveFailed.collectAsStateWithLifecycle()
     val searchRequest by viewModel.searchInput.collectAsStateWithLifecycle()
     val favoriteMenu by viewModel.favoriteMenu.collectAsStateWithLifecycle()
     val isFavoriteOptionsHintVisible by viewModel.isFavoriteOptionsHintVisible.collectAsStateWithLifecycle()
@@ -144,6 +146,14 @@ fun HomeScreen(
             onFocused = viewModel::onFocused,
             onFocusRestored = viewModel::onFocusRestored,
         )
+        // Au même endroit que l'avertissement de sortie, qui passe d'abord ; non focalisable, le focus reste sur la grille.
+        val isRemoveFailureVisible = isRemoveFailed && !isExitHintVisible
+        if (isRemoveFailureVisible) {
+            OpenCtvSnackbar(
+                text = stringResource(R.string.home_remove_failed),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp),
+            )
+        }
         searchRequest?.let { searchInput(it) }
         favoriteMenu?.let { favorite ->
             FavoriteMenu(

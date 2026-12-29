@@ -2,6 +2,8 @@ package com.openctv.browser.features.settings.data
 
 import com.openctv.browser.core.common.DispatcherProvider
 import com.openctv.browser.core.common.Resource
+import com.openctv.browser.core.storage.asResourceState
+import com.openctv.browser.core.storage.resourceOf
 import com.openctv.browser.core.webview.WebNavigationPolicy
 import com.openctv.browser.core.zoom.PageZoom
 import com.openctv.browser.features.settings.domain.CursorSpeed
@@ -11,15 +13,9 @@ import com.openctv.browser.features.settings.domain.Settings
 import com.openctv.browser.features.settings.domain.SettingsContract
 import com.openctv.browser.features.settings.domain.StartPage
 import com.openctv.browser.features.settings.domain.orDefaults
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -30,11 +26,7 @@ class SettingsImpl(
     private val scope: CoroutineScope,
 ) : SettingsContract {
 
-    override val settings: StateFlow<Resource<Settings>> = store.settings
-        .map<Settings, Resource<Settings>> { Resource.Success(it) }
-        .catch { emit(Resource.Error(it.message)) }
-        .flowOn(dispatchers.io)
-        .stateIn(scope, SharingStarted.Eagerly, Resource.Loading)
+    override val settings: StateFlow<Resource<Settings>> = store.settings.asResourceState(scope, dispatchers.io)
 
     override suspend fun launchUrl(): String? {
         val loaded = settings.first { it !is Resource.Loading }
@@ -65,14 +57,5 @@ class SettingsImpl(
     override suspend fun clearLastPage() = write { it.copy(lastPage = null) }
 
     private suspend fun write(transform: (Settings) -> Settings): Resource<Unit> =
-        withContext(dispatchers.io) {
-            try {
-                store.update(transform)
-                Resource.Success(Unit)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Resource.Error(e.message)
-            }
-        }
+        withContext(dispatchers.io) { resourceOf { store.update(transform) } }
 }

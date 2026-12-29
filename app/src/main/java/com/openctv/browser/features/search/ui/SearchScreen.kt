@@ -232,6 +232,7 @@ private fun Problem(problem: SearchProblem) {
     val message = when (problem) {
         SearchProblem.NotAnAddress -> stringResource(R.string.search_problem_not_an_address)
         SearchProblem.SaveFailed -> stringResource(R.string.search_problem_save_failed)
+        SearchProblem.ClearFailed -> stringResource(R.string.search_problem_clear_failed)
     }
     Text(
         text = message,

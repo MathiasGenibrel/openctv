@@ -27,7 +27,25 @@ single<BookmarksContract> { BookmarksImpl(get()) }
 ## Error Handling
 - Erreurs réseau/stockage capturées dans le repository → `Resource.Error(message)`
 - Les ViewModels réagissent aux états `Resource`, ne catchent jamais d'exceptions directement
-- L'UI affiche les erreurs via Snackbar/Dialog selon `Resource.Error` — **focalisable** et fermable avec Retour
+- L'UI affiche toujours un `Resource.Error` : Dialog ou écran **focalisable** et fermable avec Retour s'il y a un choix à
+  faire ; sinon (écriture refusée) une `OpenCtvSnackbar` ou un texte **non focalisable**, le focus reste où il est
+- Saisie refusée dans un panneau défilant : le message remplace le libellé au-dessus du champ, jamais sous le dernier élément
+  focalisable (rien n'y ferait défiler : il peut rester hors de l'écran)
+- Une lecture en échec n'est jamais présentée comme une liste vide : l'écran dit que la donnée est illisible (Réglages :
+  exceptions de sécurité, zooms par site)
+
+## Stockage local
+- Un seul chemin, `core/storage` : fichier de préférences déclaré par `localPreferences(nom)`, ensemble de chaînes par
+  `DataStoreStringSetStore(dataStore, clé)`, lecture par `asResourceState` (ou `asResource`), écriture par `resourceOf`. Pas de
+  `preferencesDataStore` direct ni de `catch { emit(Error) }` sur un DataStore : `catch` termine le flux, et la valeur
+  resterait en erreur jusqu'au redémarrage de l'app.
+- Lecture en échec : `Resource.Error` tout de suite (le démarrage attend la fin de `Loading`), puis nouvel essai après 1 s,
+  2 s… 10 s au plus. Fichier corrompu : valeurs vides. **Exceptions de sécurité illisibles ou perdues = aucune exception** :
+  l'avertissement revient, jamais l'inverse.
+- Noms de fichiers, clés et codecs sont le format déjà enregistré sur les TV : ne pas les changer. `StoredPreferencesTest` les
+  relit en toutes lettres, avec les modules de l'app ; tout nouveau fichier ou réglage s'y ajoute.
+- Réglages : `SettingsPreferencesCodec.encodeChanges` n'écrit que ce qui change, un défaut n'est jamais stocké comme un choix.
+  Une valeur stockée est relue sans repasser par les règles de saisie (`StartPage.fromInput`).
 
 ## State Management
 - Repositories & ViewModels exposent `StateFlow<Resource<T>>`

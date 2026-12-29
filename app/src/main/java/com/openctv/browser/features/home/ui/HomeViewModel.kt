@@ -74,6 +74,12 @@ class HomeViewModel(
     val isExitHintVisible: StateFlow<Boolean> = _isExitHintVisible.asStateFlow()
     private var hideExitHint: Job? = null
 
+    private val _isRemoveFailed = MutableStateFlow(false)
+
+    /** « Retirer des favoris » n'a pas pu être enregistré : le favori reste, un message bref le dit sans prendre le focus. */
+    val isRemoveFailed: StateFlow<Boolean> = _isRemoveFailed.asStateFlow()
+    private var hideRemoveFailure: Job? = null
+
     private val _events = Channel<HomeEvent>(Channel.BUFFERED)
     val events: Flow<HomeEvent> = _events.receiveAsFlow()
 
@@ -139,7 +145,19 @@ class HomeViewModel(
         lastFocused = neighbourFocusOf(favorite)
         isRestoringFocus = true
         _favoriteMenu.value = null
-        viewModelScope.launch { bookmarks.remove(favorite.url) }
+        viewModelScope.launch {
+            val isFailure = bookmarks.remove(favorite.url) is Resource.Error
+            if (isFailure) showRemoveFailure()
+        }
+    }
+
+    private fun showRemoveFailure() {
+        _isRemoveFailed.value = true
+        hideRemoveFailure?.cancel()
+        hideRemoveFailure = viewModelScope.launch {
+            delay(REMOVE_FAILURE_MS)
+            _isRemoveFailed.value = false
+        }
     }
 
     private fun neighbourFocusOf(removed: HomeFavorite): HomeFocus {
@@ -229,5 +247,6 @@ class HomeViewModel(
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
+        const val REMOVE_FAILURE_MS = 4_000L
     }
 }

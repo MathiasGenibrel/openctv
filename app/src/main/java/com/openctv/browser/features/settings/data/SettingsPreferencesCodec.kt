@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.openctv.browser.core.webview.WebNavigationPolicy
 import com.openctv.browser.core.zoom.PageZoom
 import com.openctv.browser.features.settings.domain.CursorSpeed
 import com.openctv.browser.features.settings.domain.HudHideDelay
@@ -40,15 +41,21 @@ internal object SettingsPreferencesCodec {
         )
     }
 
-    fun encode(settings: Settings, into: MutablePreferences) {
-        into[SearchEngineKey] = settings.searchEngine.id
-        into[StartPageKey] = encodeStartPage(settings.startPage)
-        into[HudHideDelayKey] = settings.hudHideDelay.id
-        into[CursorSpeedKey] = settings.cursorSpeed.id
-        into[PageZoomKey] = settings.pageZoom.id
-        into[AdBlockKey] = settings.isAdBlockEnabled
-        into[CookieBannerKey] = settings.isCookieBannerBlockEnabled
-        val lastPage = settings.lastPage
+    /**
+     * N'écrit que ce qui change entre [from] (la valeur stockée, décodée) et [to] : visiter une page n'enregistre pas les
+     * défauts du moment comme des choix de l'utilisateur, un défaut modifié dans une version future s'appliquera donc.
+     */
+    fun encodeChanges(from: Settings, to: Settings, into: MutablePreferences) {
+        if (to.searchEngine != from.searchEngine) into[SearchEngineKey] = to.searchEngine.id
+        if (to.startPage != from.startPage) into[StartPageKey] = encodeStartPage(to.startPage)
+        if (to.hudHideDelay != from.hudHideDelay) into[HudHideDelayKey] = to.hudHideDelay.id
+        if (to.cursorSpeed != from.cursorSpeed) into[CursorSpeedKey] = to.cursorSpeed.id
+        if (to.pageZoom != from.pageZoom) into[PageZoomKey] = to.pageZoom.id
+        if (to.isAdBlockEnabled != from.isAdBlockEnabled) into[AdBlockKey] = to.isAdBlockEnabled
+        if (to.isCookieBannerBlockEnabled != from.isCookieBannerBlockEnabled) {
+            into[CookieBannerKey] = to.isCookieBannerBlockEnabled
+        }
+        val lastPage = to.lastPage
         if (lastPage == null) into.remove(LastPageKey) else into[LastPageKey] = lastPage
     }
 
@@ -58,10 +65,12 @@ internal object SettingsPreferencesCodec {
         is StartPage.Site -> SitePrefix + page.url
     }
 
-    private fun decodeStartPage(raw: String?): StartPage = when {
-        raw == LastPageToken -> StartPage.LastPage
-        raw != null && raw.startsWith(SitePrefix) ->
-            StartPage.fromInput(raw.removePrefix(SitePrefix)) ?: StartPage.Default
-        else -> StartPage.Default
+    /** Un site déjà choisi est relu tel quel, sans repasser par les règles de saisie : elles peuvent changer, pas son choix. */
+    private fun decodeStartPage(raw: String?): StartPage {
+        if (raw == LastPageToken) return StartPage.LastPage
+        val hasSite = raw != null && raw.startsWith(SitePrefix)
+        val url = if (hasSite) raw.removePrefix(SitePrefix) else null
+        val isWebPage = WebNavigationPolicy.isUrlAllowed(url)
+        return if (url != null && isWebPage) StartPage.Site(url) else StartPage.Default
     }
 }

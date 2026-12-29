@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
  * Préférences d'OpenCTV, persistées localement (aucune donnée ne quitte la TV).
  *
  * Exposé dans `domain/` pour les autres features (saisie, curseur, HUD, menu, bloqueur) :
- * [settings] émet `Loading` jusqu'à la première lecture, puis `Success` à chaque changement.
+ * [settings] émet `Loading` jusqu'à la première lecture, puis `Success` à chaque changement ; `Error` tant que le
+ * stockage est illisible (la lecture est retentée).
  * Les écritures renvoient `Resource.Error` si le stockage échoue (la valeur courante reste inchangée).
  */
 interface SettingsContract {

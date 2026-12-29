@@ -126,6 +126,24 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `Given a full storage When the user removes a favorite Then a short message says so, then disappears`() = runTest {
+        every { bookmarks.getBookmarks() } returns flowOf(Resource.Success(listOf(arte, wiki)))
+        coEvery { bookmarks.remove(any()) } returns Resource.Error("disque plein")
+        val viewModel = viewModel()
+        viewModel.favorites.test {
+            val favorites = (expectMostRecentItem() as Resource.Success).data
+            viewModel.onFavoriteMenuRequested(favorites[0])
+
+            viewModel.onRemoveFromMenu()
+
+            assertThat(viewModel.isRemoveFailed.value).isTrue()
+            assertThat(viewModel.focusToRestore()).isEqualTo(HomeFocus.Favorite("https://wikipedia.org"))
+            advanceTimeBy(4_001)
+            assertThat(viewModel.isRemoveFailed.value).isFalse()
+        }
+    }
+
+    @Test
     fun `Given a favorite menu When the user chooses Open Then the site opens and the menu closes`() = runTest {
         every { bookmarks.getBookmarks() } returns flowOf(Resource.Success(listOf(arte)))
         val viewModel = viewModel()

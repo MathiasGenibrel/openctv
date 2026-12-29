@@ -22,10 +22,14 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Rule
@@ -58,7 +62,7 @@ class AdBlockImplTest {
     @After
     fun stopApp() = appScopes.forEach { it.cancel() }
 
-    private fun TestScope.adBlock(): AdBlockImpl {
+    private fun TestScope.adBlock(sitesStore: DisabledSitesStore = this@AdBlockImplTest.sitesStore): AdBlockImpl {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val appScope = CoroutineScope(SupervisorJob() + dispatcher).also(appScopes::add)
         return AdBlockImpl(
@@ -203,6 +207,36 @@ class AdBlockImplTest {
 
         // Then
         assertThat(isBlocked("https://ads.example.com/x", page = "https://arte.tv/")).isFalse()
+    }
+
+    @Test
+    fun `Given the disabled sites unreadable at startup When they can be read again Then the choice applies without restarting`() = runTest {
+        // Given
+        cachedList("||ads.example.com^\n", age = Duration.ofDays(1))
+        val stored = MutableStateFlow(setOf("arte.tv"))
+        var isReadable = false
+        val adBlock = adBlock(
+            sitesStore = object : DisabledSitesStore {
+                override val sites = flow {
+                    if (!isReadable) throw IOException("illisible")
+                    emitAll(stored)
+                }
+                override suspend fun update(transform: (Set<String>) -> Set<String>) = stored.update(transform)
+            },
+        )
+
+        // When
+        adBlock.start()
+        runCurrent()
+        isReadable = true
+        advanceUntilIdle()
+        adBlock.setEnabledForSite("france.tv", isEnabled = false)
+        advanceUntilIdle()
+
+        // Then
+        assertThat(isBlocked("https://ads.example.com/x", page = "https://arte.tv/")).isFalse()
+        assertThat(isBlocked("https://ads.example.com/x", page = "https://france.tv/")).isFalse()
+        assertThat(adBlock.isEnabledForSite("arte.tv").first()).isFalse()
     }
 
     @Test

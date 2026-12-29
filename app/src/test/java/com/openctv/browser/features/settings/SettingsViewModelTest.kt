@@ -23,6 +23,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -133,6 +134,24 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `Given a single word refused as start page When the user then types a full address Then the error goes away and the site is saved`() = runTest {
+        val store = FakeSettingsStore()
+        val viewModel = viewModel(store)
+        collected(viewModel)
+        runCurrent()
+        viewModel.selectStartSite("youtube")
+        runCurrent()
+        assertThat(viewModel.uiState.value.isSiteInputInvalid).isTrue()
+        assertThat(store.current.value.startPage).isEqualTo(StartPage.Home)
+
+        viewModel.selectStartSite("youtube.com")
+        runCurrent()
+
+        assertThat(viewModel.uiState.value.isSiteInputInvalid).isFalse()
+        assertThat(store.current.value.startPage).isEqualTo(StartPage.Site("https://youtube.com"))
+    }
+
+    @Test
     fun `Given the storage fails When the user picks a search engine Then the screen flags the failed save`() = runTest {
         val store = FakeSettingsStore().apply { failure = java.io.IOException("plein") }
         val viewModel = viewModel(store)
@@ -208,5 +227,26 @@ class SettingsViewModelTest {
 
         assertThat(viewModel.uiState.value.isSaveFailed).isTrue()
         assertThat(viewModel.uiState.value.siteZooms).hasSize(1)
+    }
+
+    @Test
+    fun `Given unreadable security exceptions and site zooms When Settings opens Then it does not claim there are none`() = runTest {
+        val unreadableExceptions = object : SecurityExceptionsContract by NoSecurityExceptions {
+            override val persisted = MutableStateFlow<Resource<List<SiteException>>>(Resource.Error("illisible"))
+        }
+        val unreadableZooms = object : PageZoomContract by FakePageZoom() {
+            override val sites = MutableStateFlow<Resource<List<SiteZoom>>>(Resource.Error("illisible"))
+        }
+        val viewModel = viewModel(securityExceptions = unreadableExceptions, siteZooms = unreadableZooms)
+        collected(viewModel)
+        runCurrent()
+        assertThat(viewModel.uiState.value.areSecurityExceptionsUnreadable).isTrue()
+        assertThat(viewModel.uiState.value.areSiteZoomsUnreadable).isTrue()
+        assertThat(viewModel.uiState.value.isUnreadable).isFalse()
+
+        unreadableExceptions.persisted.value = Resource.Success(emptyList())
+        runCurrent()
+
+        assertThat(viewModel.uiState.value.areSecurityExceptionsUnreadable).isFalse()
     }
 }

@@ -12,8 +12,8 @@ class DataStoreSettingsStore(private val dataStore: DataStore<Preferences>) : Se
 
     override suspend fun update(transform: (Settings) -> Settings) {
         dataStore.edit { preferences ->
-            val updated = transform(SettingsPreferencesCodec.decode(preferences))
-            SettingsPreferencesCodec.encode(updated, into = preferences)
+            val stored = SettingsPreferencesCodec.decode(preferences)
+            SettingsPreferencesCodec.encodeChanges(from = stored, to = transform(stored), into = preferences)
         }
     }
 }

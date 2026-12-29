@@ -10,6 +10,7 @@
     <string name="home_empty_title">Aucun favori pour l\'instant</string>
     <string name="home_empty_add">Ajouter un favori</string>
     <string name="home_favorites_unavailable">Vos favoris n\'ont pas pu être chargés.</string>
+    <string name="home_remove_failed">Le favori n\'a pas pu être retiré.</string>
     <string name="home_exit_hint">Appuyez encore sur Retour pour quitter</string>
     <string name="home_hint_navigate">Naviguer</string>
     <string name="home_hint_select">Sélectionner</string>
@@ -93,6 +94,7 @@
     <string name="settings_back">Retour</string>
     <string name="settings_privacy_intro">Tout reste sur cette TV : aucun compte, aucune donnée envoyée.</string>
     <string name="settings_save_failed">Impossible d\'enregistrer ce réglage.</string>
+    <string name="settings_unreadable">Vos réglages n\'ont pas pu être lus : les valeurs par défaut s\'appliquent en attendant.</string>
     <string name="settings_start_page">Page de démarrage</string>
     <string name="settings_search_engine">Moteur de recherche</string>
     <string name="settings_hud_hide_delay">Masquer l\'interface</string>
@@ -136,6 +138,7 @@
     <string name="settings_page_zoom_default_title">Taille des sites web par défaut</string>
     <string name="settings_page_zoom_sites">Sites avec leur propre zoom · OK pour le retirer</string>
     <string name="settings_page_zoom_sites_none">Aucun site n\'a son propre zoom : choisissez-en un depuis le menu d\'une page.</string>
+    <string name="settings_page_zoom_sites_unreadable">Les zooms par site n\'ont pas pu être lus : le niveau par défaut s\'applique en attendant.</string>
     <string name="settings_page_zoom_site_chip">%1$s · %2$d %%</string>
     <!-- Avertissements de sécurité (page HTTP, certificat invalide) -->
     <string name="security_return_to_safety">Retour en sécurité</string>
@@ -176,6 +179,8 @@
         <item quantity="other">%d exceptions</item>
     </plurals>
     <string name="settings_security_exceptions_empty">Aucune exception mémorisée. Les sites HTTP et les certificats que vous acceptez « sur cette TV » apparaîtront ici.</string>
+    <string name="settings_security_exceptions_unreadable_short">Lecture impossible</string>
+    <string name="settings_security_exceptions_unreadable">Les exceptions mémorisées n\'ont pas pu être lues : les avertissements s\'affichent de nouveau en attendant.</string>
     <string name="settings_security_exceptions_hint">OK sur une exception la retire : l\'avertissement reviendra.</string>
     <string name="settings_security_exception_http">Page HTTP autorisée</string>
     <string name="settings_security_exception_certificate">Certificat de confiance · %1$s</string>
@@ -212,4 +217,5 @@
     <string name="search_clear_recents">Effacer les recherches récentes</string>
     <string name="search_problem_not_an_address">Saisissez une adresse de site, par exemple arte.tv.</string>
     <string name="search_problem_save_failed">Impossible d\'enregistrer ce favori.</string>
+    <string name="search_problem_clear_failed">Impossible d\'effacer les recherches récentes.</string>
 </resources>

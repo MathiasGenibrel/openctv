@@ -38,6 +38,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -171,10 +172,10 @@ private fun SettingsContent(
                 modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(48.dp),
             ) {
-                IntroColumn(isSaveFailed = state.isSaveFailed, onClose = onClose, modifier = Modifier.weight(0.4f))
+                IntroColumn(failure = state.storageFailure(), onClose = onClose, modifier = Modifier.weight(0.4f))
                 SettingsList(
                     settings = state.settings,
-                    securityExceptionCount = state.securityExceptions.size,
+                    securityExceptionCount = state.securityExceptions.size.takeUnless { state.areSecurityExceptionsUnreadable },
                     rowFocus = rowFocus,
                     onOpenPanel = onOpenPanel,
                     onAdBlockChange = onAdBlockChange,
@@ -228,8 +229,15 @@ private fun clearOutcomeMessage(outcome: ClearOutcome): String = when (outcome) 
     }
 }
 
+/** Message d'échec du stockage affiché sous le titre, `null` si tout va bien. L'échec du dernier geste passe d'abord. */
+private fun SettingsUiState.storageFailure(): Int? = when {
+    isSaveFailed -> R.string.settings_save_failed
+    isUnreadable -> R.string.settings_unreadable
+    else -> null
+}
+
 @Composable
-private fun IntroColumn(isSaveFailed: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier) {
+private fun IntroColumn(failure: Int?, onClose: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
         OpenCtvIconButton(
             icon = OpenCtvIcons.ArrowBack,
@@ -248,10 +256,10 @@ private fun IntroColumn(isSaveFailed: Boolean, onClose: () -> Unit, modifier: Mo
             style = MaterialTheme.typography.bodyLarge,
             color = OpenCtvColors.OnSurfaceVariant,
         )
-        if (isSaveFailed) {
+        if (failure != null) {
             Spacer(Modifier.height(16.dp))
             Text(
-                text = stringResource(R.string.settings_save_failed),
+                text = stringResource(failure),
                 style = MaterialTheme.typography.bodyLarge,
                 color = OpenCtvColors.Error,
             )
@@ -262,7 +270,7 @@ private fun IntroColumn(isSaveFailed: Boolean, onClose: () -> Unit, modifier: Mo
 @Composable
 private fun SettingsList(
     settings: Settings,
-    securityExceptionCount: Int,
+    securityExceptionCount: Int?,
     rowFocus: Map<SettingsPanel, FocusRequester>,
     onOpenPanel: (SettingsPanel) -> Unit,
     onAdBlockChange: (Boolean) -> Unit,
@@ -379,13 +387,13 @@ private fun filterListsSummary(status: FilterListsStatus): String {
     return stringResource(R.string.settings_filter_lists_summary, freshness)
 }
 
+/** [count] vaut `null` quand les exceptions sont illisibles : « Aucune » serait faux. */
 @Composable
-private fun securityExceptionsSummary(count: Int): String =
-    if (count == 0) {
-        stringResource(R.string.settings_security_exceptions_none)
-    } else {
-        appPluralStringResource(R.plurals.settings_security_exceptions_count, count, count)
-    }
+private fun securityExceptionsSummary(count: Int?): String = when (count) {
+    null -> stringResource(R.string.settings_security_exceptions_unreadable_short)
+    0 -> stringResource(R.string.settings_security_exceptions_none)
+    else -> appPluralStringResource(R.plurals.settings_security_exceptions_count, count, count)
+}
 
 @Composable
 private fun startPageSummary(page: StartPage): String = when (page) {
@@ -436,6 +444,7 @@ private fun PanelContent(
         )
         SettingsPanel.SecurityExceptions -> SecurityExceptionsPanel(
             exceptions = state.securityExceptions,
+            isUnreadable = state.areSecurityExceptionsUnreadable,
             onRemove = onRemoveSecurityException,
             onClose = onClosePanel,
         )
@@ -449,6 +458,7 @@ private fun PanelContent(
         SettingsPanel.PageZoom -> PageZoomPanel(
             selected = settings.pageZoom,
             siteZooms = state.siteZooms,
+            areSiteZoomsUnreadable = state.areSiteZoomsUnreadable,
             onSelect = onSelectPageZoom,
             onRemoveSite = onRemoveSiteZoom,
         )
@@ -534,6 +544,7 @@ private fun clearStepSupporting(step: ClearDataStep, historyCount: Int?, recentS
 @Composable
 private fun SecurityExceptionsPanel(
     exceptions: List<SiteException>,
+    isUnreadable: Boolean,
     onRemove: (SiteException) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -550,8 +561,10 @@ private fun SecurityExceptionsPanel(
     Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(8.dp)) {
         PanelTitle(stringResource(R.string.settings_security_exceptions))
         if (exceptions.isEmpty()) {
+            val explanation =
+                if (isUnreadable) R.string.settings_security_exceptions_unreadable else R.string.settings_security_exceptions_empty
             Text(
-                text = stringResource(R.string.settings_security_exceptions_empty),
+                text = stringResource(explanation),
                 style = MaterialTheme.typography.bodyMedium,
                 color = OpenCtvColors.OnSurfaceVariant,
             )
@@ -625,6 +638,7 @@ private fun <T> PanelOptions(
 private fun PageZoomPanel(
     selected: PageZoom,
     siteZooms: List<SiteZoom>,
+    areSiteZoomsUnreadable: Boolean,
     onSelect: (PageZoom) -> Unit,
     onRemoveSite: (String) -> Unit,
 ) {
@@ -666,8 +680,10 @@ private fun PageZoomPanel(
         }
         SectionLabel(stringResource(R.string.settings_page_zoom_sites))
         if (siteZooms.isEmpty()) {
+            val explanation =
+                if (areSiteZoomsUnreadable) R.string.settings_page_zoom_sites_unreadable else R.string.settings_page_zoom_sites_none
             Text(
-                text = stringResource(R.string.settings_page_zoom_sites_none),
+                text = stringResource(explanation),
                 style = MaterialTheme.typography.bodyMedium,
                 color = OpenCtvColors.OnSurfaceVariant,
             )
@@ -778,21 +794,19 @@ private fun StartPagePanel(
                 }
             }
         }
-        SectionLabel(stringResource(R.string.settings_start_type_address))
+        // Le refus prend la place du libellé, à hauteur égale : dessous, il sortirait du panneau dès deux rangées de
+        // favoris, et rien n'y ferait défiler puisque le focus reste sur le champ.
+        if (state.isSiteInputInvalid) {
+            SectionLabel(stringResource(R.string.settings_start_address_invalid), color = OpenCtvColors.Error)
+        } else {
+            SectionLabel(stringResource(R.string.settings_start_type_address))
+        }
         AddressField(
             value = address,
             onValueChange = { address = it },
             onDone = { onSelectStartSite(address) },
             modifier = Modifier.focusRequester(addressFocus),
         )
-        if (state.isSiteInputInvalid) {
-            Text(
-                text = stringResource(R.string.settings_start_address_invalid),
-                style = MaterialTheme.typography.bodyMedium,
-                color = OpenCtvColors.Error,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
     }
 }
 
@@ -807,11 +821,11 @@ private fun PanelTitle(text: String) {
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+private fun SectionLabel(text: String, color: Color = OpenCtvColors.OnSurfaceVariant) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
-        color = OpenCtvColors.OnSurfaceVariant,
+        color = color,
         modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
     )
 }
@@ -940,6 +954,24 @@ private fun SettingsStartPagePanelPreview() {
                 settings = Settings(startPage = StartPage.Site("https://arte.tv")),
                 bookmarks = PreviewBookmarks,
                 openPanel = SettingsPanel.StartPage,
+            ),
+            onClose = {}, onOpenPanel = {}, onClosePanel = {}, onSelectStartPage = {}, onSelectStartSite = {},
+            onSelectSearchEngine = {}, onSelectHudHideDelay = {}, onSelectCursorSpeed = {}, onAdBlockChange = {}, onCookieBannerChange = {},
+        )
+    }
+}
+
+/** Adresse refusée avec deux rangées de favoris : le contenu dépasse la hauteur du panneau. */
+@Preview(device = Devices.TV_1080p)
+@Composable
+private fun SettingsStartPageRefusedPreview() {
+    OpenCtvTheme {
+        SettingsContent(
+            state = SettingsUiState(
+                bookmarks = listOf("Arte", "Wikipedia", "Le Monde", "France Info", "YouTube", "Marmiton")
+                    .map { Bookmark("https://example.org/$it", it, Instant.EPOCH) },
+                openPanel = SettingsPanel.StartPage,
+                isSiteInputInvalid = true,
             ),
             onClose = {}, onOpenPanel = {}, onClosePanel = {}, onSelectStartPage = {}, onSelectStartSite = {},
             onSelectSearchEngine = {}, onSelectHudHideDelay = {}, onSelectCursorSpeed = {}, onAdBlockChange = {}, onCookieBannerChange = {},

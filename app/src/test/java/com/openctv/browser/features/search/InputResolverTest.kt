@@ -164,4 +164,11 @@ class InputResolverTest {
 
         assertThat((result as ResolvedInput.Search).url).isEqualTo("https://www.qwant.com/?q=caf%C3%A9+%26+th%C3%A9")
     }
+
+    @Test
+    fun `Given a full host name with its trailing dot When validated Then it is opened, never sent to the search engine`() {
+        assertThat(resolve("gitlab.tools.internal.")).isEqualTo(ResolvedInput.Url("http://gitlab.tools.internal."))
+        assertThat(resolve("http://gitlab.tools.internal./a")).isEqualTo(ResolvedInput.Url("http://gitlab.tools.internal./a"))
+        listOf("arte.", "a.com..", ".").forEach { assertThat(resolve(it)).isInstanceOf(ResolvedInput.Search::class.java) }
+    }
 }

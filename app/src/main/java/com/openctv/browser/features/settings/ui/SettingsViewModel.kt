@@ -35,12 +35,18 @@ enum class SettingsPanel { StartPage, SearchEngine, HudHideDelay, CursorSpeed, P
 
 data class SettingsUiState(
     val settings: Settings = Settings(),
+    /** Réglages illisibles pour le moment : [settings] contient les défauts, qui s'appliquent en attendant. */
+    val isUnreadable: Boolean = false,
     /** Favoris proposés comme sites de démarrage. */
     val bookmarks: List<Bookmark> = emptyList(),
     /** Exceptions de sécurité mémorisées (hôtes HTTP autorisés, certificats de confiance), triées par hôte. */
     val securityExceptions: List<SiteException> = emptyList(),
+    /** Exceptions illisibles pour le moment : la liste vide ne veut pas dire qu'il n'y en a aucune. */
+    val areSecurityExceptionsUnreadable: Boolean = false,
     /** Sites qui ont leur propre zoom (les autres suivent `settings.pageZoom`), triés par hôte. */
     val siteZooms: List<SiteZoom> = emptyList(),
+    /** Zooms par site illisibles pour le moment, comme [areSecurityExceptionsUnreadable]. */
+    val areSiteZoomsUnreadable: Boolean = false,
     /** Catégories cochées dans le panneau « Effacer les données » (toutes à chaque ouverture). */
     val clearSelection: ClearDataSelection = ClearDataSelection(),
     /** Pages de l'historique, `null` tant que (ou si) il n'est pas lisible : le compteur est alors omis. */
@@ -85,9 +91,12 @@ class SettingsViewModel(
     ) { stored, panel, feedback, clearing, counts ->
         SettingsUiState(
             settings = stored.settings.orDefaults(),
+            isUnreadable = stored.settings is Resource.Error,
             bookmarks = (stored.bookmarks as? Resource.Success)?.data.orEmpty(),
             securityExceptions = (stored.securityExceptions as? Resource.Success)?.data.orEmpty(),
+            areSecurityExceptionsUnreadable = stored.securityExceptions is Resource.Error,
             siteZooms = (stored.siteZooms as? Resource.Success)?.data.orEmpty(),
+            areSiteZoomsUnreadable = stored.siteZooms is Resource.Error,
             clearSelection = clearing.selection,
             historyCount = counts.history,
             recentSearchCount = counts.recentSearches,

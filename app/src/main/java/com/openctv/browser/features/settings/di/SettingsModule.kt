@@ -1,8 +1,8 @@
 package com.openctv.browser.features.settings.di
 
 import android.content.Context
-import androidx.datastore.preferences.preferencesDataStore
 import com.openctv.browser.core.common.DispatcherProvider
+import com.openctv.browser.core.storage.localPreferences
 import com.openctv.browser.features.settings.data.DataStoreSettingsStore
 import com.openctv.browser.features.settings.data.SettingsImpl
 import com.openctv.browser.features.settings.data.SettingsStore
@@ -12,7 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
-private val Context.settingsDataStore by preferencesDataStore(name = "settings")
+private val Context.settingsDataStore by localPreferences("settings")
 
 val settingsModule = module {
     single<SettingsStore> { DataStoreSettingsStore(androidContext().settingsDataStore) }

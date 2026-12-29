@@ -2,6 +2,7 @@ package com.openctv.browser.features.adblock.data
 
 import com.openctv.browser.core.common.DispatcherProvider
 import com.openctv.browser.core.common.Resource
+import com.openctv.browser.core.storage.asResource
 import com.openctv.browser.features.adblock.domain.AdBlockContract
 import com.openctv.browser.features.adblock.domain.AdBlockEngine
 import com.openctv.browser.features.adblock.domain.BlockedRequestCounter
@@ -16,7 +17,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -51,7 +51,8 @@ class AdBlockImpl(
     override fun start() {
         if (!isStarted.compareAndSet(false, true)) return
         scope.launch(dispatchers.io) {
-            sitesStore.sites.catch { }.collect { engine.updateDisabledSites(it) }
+            // Lecture en échec : elle est retentée, et le moteur garde les sites déjà connus en attendant.
+            sitesStore.sites.asResource().collect { if (it is Resource.Success) engine.updateDisabledSites(it.data) }
         }
         scope.launch(dispatchers.io) {
             // Sous le verrou des mises à jour : un cache lu avant un téléchargement concurrent
@@ -75,9 +76,8 @@ class AdBlockImpl(
 
     override fun isEnabledForSite(site: String): Flow<Boolean> {
         val key = HostUtils.siteKeyOf(site) ?: return flowOf(true)
-        return sitesStore.sites
-            .map { disabled -> !HostUtils.isCoveredBy(key, disabled) }
-            .catch { emit(true) }
+        return sitesStore.sites.asResource()
+            .map { disabled -> disabled !is Resource.Success || !HostUtils.isCoveredBy(key, disabled.data) }
     }
 
     override suspend fun setEnabledForSite(site: String, isEnabled: Boolean): Resource<Unit> {

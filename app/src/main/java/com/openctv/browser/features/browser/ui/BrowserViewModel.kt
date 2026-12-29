@@ -813,6 +813,8 @@ class BrowserViewModel(
     }
 
     override fun onTitleChanged(title: String) {
+        // Titre répété par la page : rien de neuf à écrire.
+        if (title == pageTitle) return
         pageTitle = title
         // Titre arrivé après la fin du chargement : il complète la visite déjà enregistrée.
         recordedUrl?.let(::recordVisit)

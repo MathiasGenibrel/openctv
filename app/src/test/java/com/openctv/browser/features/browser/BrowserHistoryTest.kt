@@ -80,6 +80,20 @@ class BrowserHistoryTest {
     }
 
     @Test
+    fun `Given a displayed page When it repeats the same title Then the visit is not written again`() = runTest {
+        val viewModel = viewModel()
+        viewModel.onPageStarted(url)
+        viewModel.onTitleChanged("ARTE")
+        viewModel.onPageFinished(url)
+
+        viewModel.onTitleChanged("ARTE")
+        viewModel.onTitleChanged("(1) ARTE")
+        viewModel.onTitleChanged("(1) ARTE")
+
+        assertThat(visits.recorded).containsExactly(url to "ARTE", url to "(1) ARTE").inOrder()
+    }
+
+    @Test
     fun `Given a page whose loading screen is lifted by its commit or its progress When it has not finished Then nothing is recorded yet`() = runTest {
         val viewModel = viewModel()
 
