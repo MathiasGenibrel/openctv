@@ -20,7 +20,7 @@ class OpenCtvApplication : Application() {
         // Lectures lancées au plus tôt, sans rien bloquer : construire ces objets est léger (le client HTTP
         // n'est créé qu'au premier téléchargement), leurs lectures partent sur le thread d'I/O. Préférences et
         // exceptions de sécurité d'abord, en parallèle (la page de démarrage attend les deux), puis cache des
-        // listes de filtres et mise à jour.
+        // listes de filtres (leur mise à jour attend l'affichage de l'application : MainActivity).
         get<SettingsContract>()
         get<SecurityExceptionsContract>()
         get<PageZoomContract>()

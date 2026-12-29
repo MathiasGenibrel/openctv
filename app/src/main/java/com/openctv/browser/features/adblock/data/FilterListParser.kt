@@ -1,6 +1,7 @@
 package com.openctv.browser.features.adblock.data
 
 import com.openctv.browser.features.adblock.domain.CompiledFilters
+import com.openctv.browser.features.adblock.domain.HostUtils
 import com.openctv.browser.features.adblock.domain.NetworkRule
 import java.util.Locale
 
@@ -31,20 +32,22 @@ object FilterListParser {
         null
     }
 
+    /** `true` si la ligne a la forme `||…` ou `@@||…` : la seule que ce parseur garde. */
+    fun isDomainRule(raw: String): Boolean = raw.trim().let { it.startsWith("||") || it.startsWith("@@||") }
+
     private fun parseRule(line: String): NetworkRule? {
-        if (line.isEmpty() || line.startsWith("!") || line.startsWith("[")) return null
-        // Préfixe d'abord : la plupart des lignes écartées le sont sans allocation ni recherche de marqueur.
+        // Préfixe d'abord : la plupart des lignes écartées (commentaires compris) le sont sans allocation ni recherche.
         val isException = line.startsWith("@@")
-        if (!line.startsWith("||", startIndex = if (isException) 2 else 0)) return null
+        val patternStart = if (isException) 4 else 2
+        if (!line.startsWith("||", startIndex = patternStart - 2)) return null
         val isCosmetic = '#' in line && cosmeticMarkers.any { it in line }
         if (isCosmetic) return null
-        val body = if (isException) line.substring(2) else line
 
-        val optionsIndex = body.lastIndexOf('$')
-        val pattern = if (optionsIndex >= 0) body.substring(2, optionsIndex) else body.substring(2)
-        val optionsText = if (optionsIndex >= 0) body.substring(optionsIndex + 1) else ""
+        val optionsIndex = line.lastIndexOf('$')
+        val patternEnd = if (optionsIndex >= 0) optionsIndex else line.length
+        val optionsText = if (optionsIndex >= 0) line.substring(optionsIndex + 1) else ""
 
-        val domain = extractDomain(pattern) ?: return null
+        val domain = extractDomain(line, patternStart, patternEnd) ?: return null
         val options = parseOptions(optionsText) ?: return null
         return NetworkRule(
             domain = domain,
@@ -57,11 +60,10 @@ object FilterListParser {
     }
 
     /** Le motif doit être `domaine` ou `domaine^` : pas de chemin, de joker ni de port. */
-    private fun extractDomain(pattern: String): String? {
-        val domain = pattern.removeSuffix("^").lowercase(Locale.ROOT)
-        val isPlainHost = domain.isNotEmpty() && domain.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }
-        val hasValidLabels = isPlainHost && !domain.startsWith(".") && !domain.endsWith(".") && ".." !in domain
-        return domain.takeIf { hasValidLabels }
+    private fun extractDomain(line: String, start: Int, end: Int): String? {
+        val hasSeparator = end > start && line[end - 1] == '^'
+        val domain = line.substring(start, if (hasSeparator) end - 1 else end).lowercase(Locale.ROOT)
+        return domain.takeIf(HostUtils::isPlainDomain)
     }
 
     private class Options(
@@ -71,13 +73,16 @@ object FilterListParser {
         val exclude: Set<String> = emptySet(),
     )
 
+    private val noOptions = Options()
+
     /** `null` si une option non supportée rend la règle inapplicable telle quelle. */
     private fun parseOptions(text: String): Options? {
-        if (text.isEmpty()) return Options()
+        if (text.isEmpty()) return noOptions
         var thirdPartyOnly = false
         var firstPartyOnly = false
-        val include = mutableSetOf<String>()
-        val exclude = mutableSetOf<String>()
+        // Créés au premier domaine seulement : presque aucune règle à option n'en a.
+        var include: MutableSet<String>? = null
+        var exclude: MutableSet<String>? = null
         for (option in text.split(',')) {
             val name = option.trim().lowercase(Locale.ROOT)
             when {
@@ -87,13 +92,16 @@ object FilterListParser {
                 name.startsWith("domain=") -> {
                     for (entry in name.removePrefix("domain=").split('|')) {
                         if (entry.isEmpty()) return null
-                        if (entry.startsWith("~")) exclude += entry.substring(1) else include += entry
+                        if (entry.startsWith("~")) {
+                            exclude = (exclude ?: LinkedHashSet()).apply { add(entry.substring(1)) }
+                        } else {
+                            include = (include ?: LinkedHashSet()).apply { add(entry) }
+                        }
                     }
                 }
                 else -> return null
             }
         }
-        // Gardés autant que la règle : pas d'ensemble vide alloué pour chaque règle à option.
-        return Options(thirdPartyOnly, firstPartyOnly, include.ifEmpty { emptySet() }, exclude.ifEmpty { emptySet() })
+        return Options(thirdPartyOnly, firstPartyOnly, include.orEmpty(), exclude.orEmpty())
     }
 }

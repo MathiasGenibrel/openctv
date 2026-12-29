@@ -17,10 +17,10 @@ class CompiledFilters private constructor(private val rulesByDomain: Map<String,
         fun of(rules: Iterable<NetworkRule>): CompiledFilters {
             val byDomain = HashMap<String, List<NetworkRule>>()
             for (rule in rules) {
-                val known = byDomain[rule.domain]
                 // Presque tous les domaines n'ont qu'une règle : liste d'un élément, sans la capacité de réserve d'une
                 // ArrayList (`groupBy` en garde une par domaine, 4,4 Mo de tas pour EasyList).
-                byDomain[rule.domain] = if (known == null) listOf(rule) else known + rule
+                val known = byDomain.put(rule.domain, listOf(rule))
+                if (known != null) byDomain[rule.domain] = known + rule
             }
             return if (byDomain.isEmpty()) EMPTY else CompiledFilters(byDomain)
         }

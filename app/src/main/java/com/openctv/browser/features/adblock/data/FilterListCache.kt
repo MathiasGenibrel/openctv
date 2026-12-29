@@ -51,6 +51,8 @@ class FileFilterListCache(
                         if (copied > maxBytes) throw IOException("Liste trop volumineuse")
                         target.write(buffer, 0, read)
                     }
+                    // Sur le disque avant de remplacer le cache : une TV débranchée juste après garde une liste entière.
+                    target.fd.sync()
                 }
             }
         } catch (e: Throwable) {

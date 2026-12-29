@@ -3,6 +3,7 @@ package com.openctv.browser.features.adblock.data
 import com.openctv.browser.core.webview.CosmeticSelector
 import com.openctv.browser.features.adblock.domain.CosmeticFilters
 import com.openctv.browser.features.adblock.domain.CosmeticRule
+import com.openctv.browser.features.adblock.domain.HostUtils
 import java.util.Locale
 
 /**
@@ -31,7 +32,8 @@ object CosmeticRuleParser {
     private fun parseRule(line: String): CosmeticRule? {
         if (line.isEmpty() || line.startsWith("!") || line.startsWith("[")) return null
         val hideIndex = line.indexOf(HideMarker)
-        val exceptionIndex = line.indexOf(ExceptionMarker)
+        // Règle générique (`##sélecteur`, les trois quarts de la liste) : rien ne peut précéder son marqueur.
+        val exceptionIndex = if (hideIndex == 0) -1 else line.indexOf(ExceptionMarker)
         val isException = exceptionIndex >= 0 && (hideIndex < 0 || exceptionIndex < hideIndex)
         val markerIndex = if (isException) exceptionIndex else hideIndex
         if (markerIndex < 0) return null
@@ -52,14 +54,9 @@ object CosmeticRuleParser {
         for (entry in text.split(',')) {
             val isExclusion = entry.startsWith("~")
             val domain = entry.removePrefix("~").lowercase(Locale.ROOT)
-            if (!isPlainDomain(domain)) return null
+            if (!HostUtils.isPlainDomain(domain)) return null
             if (isExclusion) exclude += domain else include += domain
         }
         return include to exclude
-    }
-
-    private fun isPlainDomain(domain: String): Boolean {
-        val isPlainHost = domain.isNotEmpty() && domain.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }
-        return isPlainHost && !domain.startsWith(".") && !domain.endsWith(".") && ".." !in domain
     }
 }

@@ -14,14 +14,30 @@ interface AdBlockContract {
     val filterLists: StateFlow<FilterListsState>
 
     /**
-     * Charge la liste en cache puis la met à jour si elle est périmée, sans bloquer la navigation.
+     * Charge les listes en cache, sans bloquer la navigation ni toucher au réseau ([refreshIfStale]).
      * Appelée une fois au démarrage de l'application ; les appels suivants sont sans effet.
      */
     fun start()
 
+    /** `true` une fois le cache lu, même absent ou illisible : [awaitCachedLists] n'a alors plus rien à attendre. */
+    val areCachedListsLoaded: Boolean
+
     /**
-     * Télécharge les listes maintenant. `Resource.Error` si le téléchargement échoue (l'ancienne liste
-     * reste active), `Resource.Loading` si une mise à jour est déjà en cours.
+     * Attend que les listes en cache soient actives, au plus 300 ms : une page ouverte dès le démarrage (page de démarrage,
+     * ou page restaurée après la mort du processus) serait sinon affichée avec ses publicités.
+     */
+    suspend fun awaitCachedLists()
+
+    /**
+     * Télécharge les listes périmées, absentes ou illisibles, et elles seules. À appeler à chaque passage au premier plan
+     * et à annuler ensuite : après un échec, quelques nouveaux essais de plus en plus espacés, puis plus rien ; aucun
+     * essai une fois l'application quittée (un téléchargement commencé se termine).
+     */
+    suspend fun refreshIfStale()
+
+    /**
+     * Télécharge toutes les listes maintenant (geste de l'utilisateur). `Resource.Error` si le téléchargement échoue
+     * (l'ancienne liste reste active), `Resource.Loading` si une mise à jour est déjà en cours.
      */
     suspend fun refreshNow(): Resource<Unit>
 

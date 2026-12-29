@@ -209,6 +209,12 @@ private class FakeAdBlock : AdBlockContract {
 
     override fun start() = Unit
 
+    override val areCachedListsLoaded = true
+
+    override suspend fun awaitCachedLists() = Unit
+
+    override suspend fun refreshIfStale() = Unit
+
     override suspend fun refreshNow(): Resource<Unit> = Resource.Success(Unit)
 
     override fun isEnabledForSite(site: String): Flow<Boolean> = disabled.map { site !in it }

@@ -27,7 +27,7 @@ class FilterListParserTest {
     @Test
     fun `Given invalid or unsupported lines When parsed Then they are ignored without failing`() {
         val list = listOf(
-            "||", "||^", "||bad domain^", "||a..b^", "||*.example.com^", "|http://x.com|",
+            "||", "||^", "||bad domain^", "||a..b^", "||.a.com^", "||a.com.^", "@@||^", "||\$third-party", "||*.example.com^", "|http://x.com|",
             "/regex/", "||example.com/path/ad.js", "||example.com^\$script", "||example.com^\$domain=",
             "@@", "\$", "||ok.example.com^",
         ).joinToString("\n")
@@ -46,6 +46,16 @@ class FilterListParserTest {
         assertThat(rule.thirdPartyOnly).isTrue()
         assertThat(rule.includePageDomains).containsExactly("a.com")
         assertThat(rule.excludePageDomains).containsExactly("b.a.com")
+    }
+
+    @Test
+    fun `Given an exception with options When parsed Then its domain and its options are both kept`() {
+        val rule = FilterListParser.parseLine(" @@||CDN.example.com^\$~third-party,important ")!!
+
+        assertThat(rule.domain).isEqualTo("cdn.example.com")
+        assertThat(rule.isException).isTrue()
+        assertThat(rule.firstPartyOnly).isTrue()
+        assertThat(rule.includePageDomains).isEmpty()
     }
 
     @Test
