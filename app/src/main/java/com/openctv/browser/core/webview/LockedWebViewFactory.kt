@@ -30,9 +30,10 @@ class LockedWebViewFactory(
     private val httpAuthMemory: HttpAuthMemory,
 ) {
     /**
-     * Pré-chauffe le moteur (chargement du fournisseur WebView) hors du thread principal, pour que la création
-     * de la première WebView ne bloque pas l'écran. Best-effort : un moteur trop ancien pour `startUpWebView`
-     * est ignoré, la première WebView paiera simplement le démarrage. Ne crée ni ne configure aucune WebView.
+     * Pré-chauffe le moteur, pour que la création de la première WebView ne bloque pas l'écran. Le chargement du fournisseur
+     * WebView est en tâche de fond ; environ 150 ms restent sur le thread principal, par tâches de 70 ms au plus (mesuré sur la
+     * TCL ; les reporter après la première image de l'accueil n'apportait rien de net). Best-effort : un moteur trop ancien pour
+     * `startUpWebView` est ignoré, la première WebView paiera simplement le démarrage. Ne crée ni ne configure aucune WebView.
      */
     fun warmUp(context: Context) {
         val executor = Executors.newSingleThreadExecutor()
