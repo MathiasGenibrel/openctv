@@ -155,7 +155,7 @@ fun BrowserScreen(
     val rootModifier = modifier
         .fillMaxSize()
         .onFocusChanged { focus.hasFocus = it.hasFocus }
-        .onPreviewKeyEvent { event -> 
+        .onPreviewKeyEvent { event ->
             viewModel.consumesKey(event, webView, pageKeys, moveFocusUp = { focusManager.moveFocus(FocusDirection.Up) })
         }
     Box(rootModifier) {

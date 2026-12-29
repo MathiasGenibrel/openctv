@@ -84,7 +84,7 @@ class PointerAwareWebView(context: Context) : WebView(context) {
     private var pointerX: Float? = null
     private var pointerY: Float? = null
 
-    /** Hauteur visée en faisant descendre la zone interne : la même la fera remonter. */
+    /** Hauteur visée en faisant descendre la zone interne, en pixels de l'écran : la même la fera remonter. */
     private var lastDownAimY: Float? = null
 
     /** La page, ou la zone interne qu'on a fait descendre ([InnerScroll]), peut encore remonter. */
@@ -121,8 +121,8 @@ class PointerAwareWebView(context: Context) : WebView(context) {
         val y = pointerY?.let(::toViewCoordinate) ?: (height / 2f)
         val shift = AIM_SHIFT_DP * resources.displayMetrics.density
         val isGoingBackUp = dy < 0 && innerScroll.canScrollUp(scrollY)
-        val aimY = lastDownAimY?.takeIf { isGoingBackUp } ?: InnerScroll.aim(y, height)
-        if (dy > 0) lastDownAimY = aimY
+        val aimY = lastDownAimY?.takeIf { isGoingBackUp }?.let(::toViewCoordinate) ?: InnerScroll.aim(y, height)
+        if (dy > 0) lastDownAimY = aimY * pageScale
         if (dy != 0) innerScroll.onWheelSent(toViewPixels(dy), scrollY, now)
         sendWheel(
             x = if (dx != 0) InnerScroll.aim(x, width) else InnerScroll.aimAcross(x, width, shift, now),
