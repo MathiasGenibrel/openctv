@@ -79,6 +79,16 @@ class BrowserRefusedContentTest {
     }
 
     @Test
+    fun `Given the start page is a file When the engine stops loading before saying why Then the error still says it is a file`() {
+        val viewModel = openedOn(pdf)
+        viewModel.onProgressChanged(100)
+
+        viewModel.onContentRefused(RefusedContent.File, hasGesture = true)
+
+        assertThat(viewModel.pageState.value).isEqualTo(PageState.Error("resto.example", LoadErrorCause.FileNotSupported))
+    }
+
+    @Test
     fun `Given the file could not be reached When the user retries and it answers Then the error says it is a file`() {
         val viewModel = openedOn(pdf)
         viewModel.onPageStarted(pdf)

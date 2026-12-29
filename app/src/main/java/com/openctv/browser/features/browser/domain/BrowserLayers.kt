@@ -32,6 +32,12 @@ data class BrowserLayers(
     val isPageCovered: Boolean get() = isAddressInputOpen || isHistoryOpen
 
     val isInterfaceMode: Boolean get() = mode == BrowserMode.Interface
+
+    /**
+     * Le navigateur traite Retour lui-même ([backAction]). Saisie et Historique s'en chargent quand ils sont affichés, donc
+     * pas sous une vidéo plein écran, qui les retire de l'écran : sans personne pour le traiter, Retour fermerait l'app.
+     */
+    val isBackHandledByBrowser: Boolean get() = isFullscreen || (!isAddressInputOpen && !isHistoryOpen)
 }
 
 /** Effet de la touche Retour, décidé par [backAction]. */
@@ -43,6 +49,9 @@ enum class BackAction {
 
     /** Écran d'erreur dont la page n'est pas dans l'historique : on retrouve la page affichée avant, sans reculer. */
     DismissError,
+
+    /** Navigation qui attend encore le serveur : on l'arrête, la page d'avant n'a pas bougé. */
+    CancelLoading,
     GoBackInHistory, LeaveBrowser,
 }
 
@@ -66,10 +75,14 @@ enum class PageUnderError {
 
 /**
  * Retour retire la couche la plus haute ; sur la page seule, il ré-affiche la page restée sous un écran d'erreur
- * ([pageUnderError]), recule dans l'historique, puis revient à l'accueil. Jamais de sortie de l'application depuis
- * le navigateur.
+ * ([pageUnderError]), annule la navigation en attente au-dessus d'une page ([isLoadingCancelable]), recule dans
+ * l'historique, puis revient à l'accueil. Jamais de sortie de l'application depuis le navigateur.
  */
-fun BrowserLayers.backAction(canGoBack: Boolean, pageUnderError: PageUnderError = PageUnderError.None): BackAction {
+fun BrowserLayers.backAction(
+    canGoBack: Boolean,
+    pageUnderError: PageUnderError = PageUnderError.None,
+    isLoadingCancelable: Boolean = false,
+): BackAction {
     val isPreviousPageShownAgain = when (pageUnderError) {
         PageUnderError.None -> false
         PageUnderError.BehindSecurityWarning -> true
@@ -83,6 +96,7 @@ fun BrowserLayers.backAction(canGoBack: Boolean, pageUnderError: PageUnderError 
         isInterfaceMode -> BackAction.ExitInterface
         isWarningOptionsOpen -> BackAction.CollapseWarningOptions
         isPreviousPageShownAgain -> BackAction.DismissError
+        isLoadingCancelable -> BackAction.CancelLoading
         canGoBack -> BackAction.GoBackInHistory
         else -> BackAction.LeaveBrowser
     }

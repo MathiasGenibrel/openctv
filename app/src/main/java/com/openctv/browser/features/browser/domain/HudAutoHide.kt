@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 /**
  * Minuteur d'inactivité de l'interface : [isIdle] passe à `true` quand [onUserActivity] n'a pas été appelé
  * pendant le délai réglé. Une seule coroutine en attente, relancée à chaque activité (aucun travail
- * périodique). Les exceptions au masquage (surcouche, chargement, erreur) sont décidées par [browserHudOf].
+ * périodique). Les exceptions au masquage (surcouche, voile de chargement, erreur) sont décidées par [browserHudOf].
  *
  * @param hideDelay lu à chaque relance : un changement de réglage s'applique à l'activité suivante,
  * `null` = jamais.

@@ -18,7 +18,9 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +51,7 @@ import com.openctv.browser.core.webview.PointerAwareWebView
 import com.openctv.browser.core.webview.pageZoomLayout
 import com.openctv.browser.core.zoom.PageZoom
 import com.openctv.browser.features.browser.domain.PageState
+import com.openctv.browser.features.browser.domain.isVeiled
 
 /*
  * La page et ce qui la remplace (chargement plein écran, erreur), avec la barre d'outils et la progression
@@ -118,11 +121,13 @@ internal fun BrowserContent(
     toolbar: @Composable () -> Unit = {},
     warningActions: SecurityWarningActions? = null,
     isWarningOptionsOpen: Boolean = false,
+    /** Fondu de la barre d'outils et de la progression, masquées ensemble ([rememberHudAlpha]). */
+    hudAlpha: State<Float> = remember { mutableFloatStateOf(1f) },
 ) {
     Box(modifier = modifier.fillMaxSize().background(OpenCtvColors.Surface)) {
         pageView()
         when (pageState) {
-            is PageState.Loading -> if (!pageState.isPageShown) LoadingContent(pageState.site)
+            is PageState.Loading -> if (pageState.isVeiled) LoadingContent(pageState.site)
             is PageState.Error -> {
                 val warning = pageState.warning
                 if (warning != null && warningActions != null) {
@@ -135,12 +140,14 @@ internal fun BrowserContent(
             is PageState.Loaded -> Unit
         }
         OverscanSafeArea {
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.hudFade(hudAlpha).fillMaxWidth()) {
                 toolbar()
                 if (pageState is PageState.Loading) {
                     LinearWavyProgressIndicator(
                         progress = { pageState.progress },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        // Vague immobile : animée, elle redessinerait l'écran à chaque image tant que la page charge.
+                        waveSpeed = 0.dp,
                     )
                 }
             }

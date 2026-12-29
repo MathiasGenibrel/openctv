@@ -101,7 +101,9 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
 - **Navigation / Mode curseur** `6-2899` : page seule + curseur + snackbar « Mode curseur : OK pour
   cliquer · Retour pour la page précédente » + puce « Maintenir Haut : barre d'adresse ».
 - **Navigation / Loading** `6-4421` : toolbar (Actualiser → Arrêter), barre de progression **ondulée**
-  sous la toolbar, LoadingIndicator M3 avec conteneur au centre + « Chargement de <site>… ».
+  (vague **immobile**, `waveSpeed = 0.dp` : animée, elle redessine l'écran à chaque image) sous la toolbar, LoadingIndicator
+  M3 avec conteneur au centre + « Chargement de <site>… ». Lien suivi depuis une page visible : toolbar et progression seules,
+  au-dessus de la page. Elles se masquent avec le reste de l'interface, même si la page ne finit jamais de charger.
 - **Navigation / Error** `6-4952` : illustration cookie 12, headlineMedium « Impossible d'atteindre
   <site> », texte, boutons « Réessayer » (filled, focalisé) et « Accueil » (tonal). Même écran quand le moteur de rendu
   s'arrête : « La page a cessé de fonctionner », « Elle est sans doute trop lourde pour la TV. Réessayez, ou revenez à l'accueil. »

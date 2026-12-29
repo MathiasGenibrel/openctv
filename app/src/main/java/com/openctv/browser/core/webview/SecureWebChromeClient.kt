@@ -20,8 +20,17 @@ class SecureWebChromeClient(
         fullscreenHost.onHide()
     }
 
+    /**
+     * L'annonce arrive par une file d'attente, [WebView.getProgress] dit ce qu'il en est maintenant, et l'emporte dans deux cas :
+     * - 100, plus rien ne charge : une navigation arrêtée sans page (Arrêter, téléchargement) finit parfois sur « 10 % » ;
+     * - 10, une navigation attend le serveur : un 100 % en retard est celui de la précédente, pas la fin de celle-ci.
+     */
     override fun onProgressChanged(view: WebView, newProgress: Int) {
-        listener.onProgressChanged(newProgress)
+        val isRendererGone = (view as? PointerAwareWebView)?.isRendererGone == true
+        if (isRendererGone) return
+        val current = view.progress
+        val isCurrentDecisive = current >= FULL_PROGRESS || current == AWAITING_SERVER_PROGRESS
+        listener.onProgressChanged(if (isCurrentDecisive) current else newProgress)
     }
 
     override fun onReceivedTitle(view: WebView, title: String?) {
@@ -35,5 +44,12 @@ class SecureWebChromeClient(
 
     override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
         callback.invoke(origin, false, false)
+    }
+
+    private companion object {
+        const val FULL_PROGRESS = 100
+
+        /** Valeur fixe de Chromium (`kInitialLoadProgress`) tant qu'une navigation principale n'est pas validée. */
+        const val AWAITING_SERVER_PROGRESS = 10
     }
 }

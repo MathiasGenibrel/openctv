@@ -9,9 +9,9 @@ sealed interface PageState {
     val site: String
 
     /**
-     * [isPageShown] : une page est déjà affichée derrière ce chargement (lien suivi dans la page, ou premier
+     * [isPageShown] : une page est affichée derrière ce chargement (lien suivi dans la page, ou premier
      * rendu visible de la page chargée, `onPageCommitVisible`) ; seule la barre de progression le signale.
-     * Sinon (premier chargement, après une erreur), un indicateur plein écran masque la WebView vierge.
+     * Sinon (adresse saisie, premier chargement, après une erreur), un voile plein écran masque la WebView ([isVeiled]).
      */
     data class Loading(
         override val site: String,
@@ -31,6 +31,9 @@ sealed interface PageState {
         val warning: SecurityWarning? = null,
     ) : PageState
 }
+
+/** Le voile « Chargement de… » recouvre la WebView : l'écran parle de la page demandée, pas de celle qui est dessous. */
+val PageState.isVeiled: Boolean get() = this is PageState.Loading && !isPageShown
 
 /**
  * Progression [percent] (0..100) d'un chargement. Passé [REVEAL_PROGRESS_PERCENT], le moteur a rendu la page même

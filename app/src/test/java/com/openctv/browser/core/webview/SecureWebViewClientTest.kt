@@ -54,6 +54,30 @@ class SecureWebViewClientTest {
     }
 
     @Test
+    fun `Given a page on screen When the user follows a link Then the screen is told before the server answers`() {
+        val isIntercepted = client.shouldOverrideUrlLoading(webView, webRequest(url, isMainFrame = true))
+
+        assertThat(isIntercepted).isFalse()
+        verify(exactly = 1) { listener.onNavigationRequested(url, isRedirect = false) }
+    }
+
+    @Test
+    fun `Given a link followed When the server redirects it Then the screen knows it is the same navigation`() {
+        client.shouldOverrideUrlLoading(webView, webRequest(url, isMainFrame = true, isRedirect = true))
+
+        verify(exactly = 1) { listener.onNavigationRequested(url, isRedirect = true) }
+    }
+
+    @Test
+    fun `Given a refused link, an http link or a frame of the page When it is followed Then no page is announced as loading`() {
+        client.shouldOverrideUrlLoading(webView, webRequest("intent://scan/", isMainFrame = true))
+        client.shouldOverrideUrlLoading(webView, webRequest("http://neverssl.com/", isMainFrame = true))
+        client.shouldOverrideUrlLoading(webView, webRequest("https://ads.example/"))
+
+        verify(exactly = 0) { listener.onNavigationRequested(any(), any()) }
+    }
+
+    @Test
     fun `Given a dead renderer When late events of its page arrive Then neither the screen nor the dead view hears them`() {
         client.onRenderProcessGone(webView, mockk())
 

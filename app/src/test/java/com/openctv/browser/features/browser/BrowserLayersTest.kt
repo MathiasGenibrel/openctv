@@ -106,10 +106,30 @@ class BrowserLayersTest {
 
     @Test
     fun `Given a video in fullscreen over every other layer When Back is pressed Then only the fullscreen exits`() {
-        val layers = everythingOpen.copy(isFullscreen = true)
+        val layers = everythingOpen.copy(isFullscreen = true, isHistoryOpen = true)
 
         assertThat(layers.backAction(canGoBack = true)).isEqualTo(BackAction.ExitFullscreen)
         assertThat(layers.backAction(canGoBack = false)).isEqualTo(BackAction.ExitFullscreen)
+    }
+
+    @Test
+    fun `Given the history or the address input open When a video goes fullscreen over it Then Back is handled by the browser and never leaves the app`() {
+        val overlays = listOf(BrowserLayers(isHistoryOpen = true), BrowserLayers(addressInput = input))
+
+        overlays.forEach { overlay ->
+            assertThat(overlay.isBackHandledByBrowser).isFalse()
+            assertThat(overlay.copy(isFullscreen = true).isBackHandledByBrowser).isTrue()
+        }
+        assertThat(BrowserLayers().isBackHandledByBrowser).isTrue()
+    }
+
+    @Test
+    fun `Given a navigation waiting over a page When Back is pressed Then the layers above close first and the load is cancelled before the history`() {
+        val interfaceMode = BrowserLayers(mode = BrowserMode.Interface)
+
+        assertThat(interfaceMode.backAction(canGoBack = true, isLoadingCancelable = true)).isEqualTo(BackAction.ExitInterface)
+        assertThat(BrowserLayers().backAction(canGoBack = true, isLoadingCancelable = true)).isEqualTo(BackAction.CancelLoading)
+        assertThat(BrowserLayers().backAction(canGoBack = false, isLoadingCancelable = true)).isEqualTo(BackAction.CancelLoading)
     }
 
     @Test

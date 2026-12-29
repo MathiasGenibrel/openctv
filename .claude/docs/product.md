@@ -60,8 +60,9 @@ fermer une popup ou faire défiler une page, **le produit a échoué**, quel que
   et convertir OK en vrai événement de clic (`MotionEvent` down/up) au point visé.
 - **Le focus ne doit jamais se perdre** : à tout moment, un élément est focalisé et visible. Un
   écran où l'appui sur une flèche ne fait rien est un bug bloquant.
-- La touche **Retour** a une sémantique claire et prévisible : fermer le menu ouvert → reculer dans
-  l'historique de la page → revenir à l'accueil → quitter. Jamais quitter l'app par surprise.
+- La touche **Retour** a une sémantique claire et prévisible : fermer le menu ouvert → annuler le
+  chargement en attente (la page d'avant n'a pas bougé) → reculer dans l'historique de la page → revenir
+  à l'accueil → quitter. Jamais quitter l'app par surprise.
 - Bascule claire entre « mode curseur » (dans la page) et « mode interface » (barre d'adresse, menus).
 
 ### 2. L'interface à 10 pieds (« 10-foot UI »)
