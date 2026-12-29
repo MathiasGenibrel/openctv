@@ -114,6 +114,37 @@ single<BookmarksContract> { BookmarksImpl(get()) }
 - **Focus rendu à la page** (`webView.requestFocus()`, `BrowserFocus`) : la fabrique pose `setNeedInitialFocus(false)`,
   sinon Chromium focalise le premier élément de la page (clavier ouvert sur un champ, saut de page, contour en (0,0)).
   Ne jamais le réactiver : le mode éléments n'en dépend pas (Tab part de l'élément courant, ou du premier).
+- **Navigation en cours** (`BrowserViewModel` + `PendingNavigation`, `features/browser/domain`) : une navigation demandée
+  n'est pas la page affichée. Tant que Chromium ne l'a pas validée (`onPageStarted`, envoyé à la validation, puis
+  `onUrlChanged`), la WebView montre la page d'avant, intacte. Une seule règle : **`pageUrl` est l'adresse de ce que voit
+  l'utilisateur** (la page visible, ou le voile / l'écran d'erreur qui la recouvre) ; cadenas, favori, zoom, mode et
+  Actualiser en découlent.
+
+  | Étape | Ce qu'on voit | `pageUrl` |
+  |---|---|---|
+  | Lien, formulaire, Précédent, Actualiser en attente | page d'avant + progression (`Loading`, `isPageShown`) | page d'avant |
+  | Adresse saisie en attente | voile « Chargement de… » | adresse saisie |
+  | Retour depuis une page en échec, en attente | voile « Chargement de… » | page où l'on recule, si elle est connue |
+  | Validée | nouvelle page + progression | nouvelle page |
+  | Arrêtée (Arrêter, Retour) ou abandonnée par le moteur | page d'avant ; sans page d'avant, écran d'erreur | page d'avant |
+  | En erreur, avertissement | écran d'erreur | page en échec (Retour rend celle d'avant) |
+
+  Ce que le moteur dit vraiment (sources de Chromium 100 à 143) :
+  - `onPageFinished(url)` arrive aussi pour une adresse **abandonnée** (remplacée, arrêtée, 204, schéma refusé) : on ne charge
+    et n'enregistre que la fin de la page affichée (`isSameAddress`). Il ne termine **jamais** une navigation en attente :
+    lors d'un double OK ou d'un second Retour, celui de la demande remplacée arrive après l'annonce de la nouvelle ;
+  - **100 %** n'est jamais annoncé tant qu'une navigation attend, donc lui seul en marque l'arrêt (204, schéma refusé, Arrêter, et
+    téléchargement, qui ne donne rien d'autre). L'annonce passe par une file d'attente : `SecureWebChromeClient` relit
+    `WebView.getProgress()`, qui vaut 100 si plus rien ne charge (certaines versions finissent sur « 10 % ») et 10 si une autre
+    navigation attend déjà (100 % en retard de la précédente) ;
+  - `shouldOverrideUrlLoading` (`onNavigationRequested`) annonce liens et redirections, pas `loadUrl`, l'historique, un
+    rechargement ni un formulaire POST : ceux-là se voient à la progression. Un `pushState` annonce lui aussi 10 % puis 100 %
+    aussitôt, d'où les 300 ms d'attente avant de l'afficher.
+
+  Retour pendant l'attente arrête la navigation (`BackAction.CancelLoading`), sauf si elle vient elle-même de Retour : il recule
+  encore.
+- **Dernière page** (« Reprendre la dernière page », `LastPageRecorder`) : une page chargée est mémorisée tout de suite ; une
+  adresse changée sans chargement (site monopage) l'est après 2 s sans autre changement, ou dès que l'écran est quitté.
 - **Mort du moteur de rendu** (`onRenderProcessGone` : plantage, ou RAM reprise par Android) : `SecureWebViewClient` renvoie
   toujours `true`, sinon toute l'app se ferme. La WebView est alors inutilisable (`PointerAwareWebView.isRendererGone`) :
   `BrowserViewModel.webViewGeneration` change et `BrowserScreen` en crée une neuve, l'ancienne étant retirée puis détruite.
@@ -193,8 +224,8 @@ single<BookmarksContract> { BookmarksImpl(get()) }
   via `FullscreenKeys`.
 - Aiguillage : `BrowserViewModel.onRemoteAction` / `HomeViewModel.onRemoteAction`. Sous une surcouche (saisie, menu,
   historique, plein écran) rien n'est consommé ; le premier appui d'un HUD masqué ne fait que le réafficher
-  (`onRemoteKey`, avant l'aiguillage). En navigation par éléments l'interface n'est jamais « masquée » (rien à réafficher) :
-  le premier appui agit toujours.
+  (`onRemoteKey`, avant l'aiguillage). En navigation par éléments, seule la barre d'une page visible qui charge encore est à
+  masquer, et le premier appui agit toujours (`BrowserHud.isRevealKeySwallowed`) : le contour de focus est resté visible.
 - **Champ de saisie de la page** : `onPreviewKeyEvent` passe avant la WebView. Quand un champ éditable de la page a le
   focus (`WebView.isTextFieldFocused`, `core/webview` : état d'IME du moteur, sans JavaScript), chiffres, Recherche et
   Chaîne/Page ± lui reviennent (`RemoteAction.yieldsToPageTextField`) ; média et Info gardent leur rôle.

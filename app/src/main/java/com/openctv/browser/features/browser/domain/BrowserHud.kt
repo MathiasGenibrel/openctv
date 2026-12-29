@@ -16,10 +16,11 @@ data class BrowserHud(
     /** Le D-pad est dans la page : le curseur virtuel prend les touches et s'affiche (jamais en plein écran, sous une surcouche ou sur une erreur). */
     val isCursorVisible: Boolean = false,
     /**
-     * Interface masquée après une inactivité (fondu) : barre, aides et pointeur disparaissent, mais restent
-     * en place (focus et position du pointeur conservés). Jamais sous une surcouche, pendant un chargement,
-     * sur une erreur, pendant qu'un message bref ([BrowserNotice]) est affiché, en plein écran, ni quand la page est en
-     * navigation par éléments ([isElementsActive]).
+     * Interface masquée après une inactivité (fondu) : barre, progression, aides et pointeur disparaissent, mais restent
+     * en place (focus et position du pointeur conservés). Jamais sous une surcouche, sous le voile de chargement
+     * ([isVeiled] ; une page visible qui ne finit pas de charger ne retient pas l'interface), sur une erreur, pendant
+     * qu'un message bref ([BrowserNotice]) est affiché, ni en plein écran. En navigation par éléments
+     * ([isElementsActive]), seulement pendant un chargement : le reste du temps, il n'y a ni barre ni pointeur à masquer.
      */
     val isHidden: Boolean = false,
     /** Le pointeur est dessiné : [isCursorVisible] et interface non masquée. Il garde les touches même masqué. */
@@ -31,7 +32,13 @@ data class BrowserHud(
      * conditions que [isCursorVisible], l'un exclut l'autre). Seul ce champ autorise l'envoi de touches à la page.
      */
     val isElementsActive: Boolean = false,
-)
+) {
+    /**
+     * La touche qui réaffiche l'interface masquée ne fait que ça : sans pointeur visible, un clic partirait au hasard. En
+     * navigation par éléments elle agit aussi : le contour de focus, dessiné par la page, n'a pas disparu.
+     */
+    val isRevealKeySwallowed: Boolean get() = isHidden && !isElementsActive
+}
 
 fun browserHudOf(
     layers: BrowserLayers,
@@ -50,9 +57,9 @@ fun browserHudOf(
     val isElementsActive = isPageFocused && navigationMode == NavigationMode.Elements
     val isError = pageState is PageState.Error
     // Un message bref reste lisible toute sa durée : le masquage attend qu'il s'efface.
-    val canHide = !layers.isOverlayOpen && !isLoading && !isError && !isNoticeShown
-    // En navigation par éléments il n'y a ni barre ni pointeur à masquer : un appui « qui réaffiche » n'y ferait rien.
-    val isHidden = isIdle && canHide && !isElementsActive
+    val canHide = !layers.isOverlayOpen && !pageState.isVeiled && !isError && !isNoticeShown
+    val hasInterfaceToHide = !isElementsActive || isLoading
+    val isHidden = isIdle && canHide && hasInterfaceToHide
     return BrowserHud(
         isToolbarShown = layers.isInterfaceMode || isLoading,
         isToolbarInteractive = layers.isInterfaceMode,

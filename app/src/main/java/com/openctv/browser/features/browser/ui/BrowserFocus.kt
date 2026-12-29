@@ -32,8 +32,8 @@ class BrowserFocus(
  * - Une surcouche refermée rend le focus à ce qui l'a ouverte (champ d'adresse, bouton Menu) en mode
  *   interface, à la page sinon.
  * - Un changement de mode déplace le focus entre la page et la barre.
- * - En sortie du plein écran vidéo, le focus revient à la page (au menu s'il était ouvert : il le reprend
- *   lui-même en réapparaissant). L'entrée est gérée par `DecorFullscreenPresenter`, qui attache le lecteur hors de
+ * - En sortie du plein écran vidéo, le focus revient à la page (à la surcouche si une était ouverte : elle le reprend
+ *   elle-même en réapparaissant). L'entrée est gérée par `DecorFullscreenPresenter`, qui attache le lecteur hors de
  *   Compose et lui donne le focus Android.
  * - Un écran d'erreur ou d'avertissement qui disparaît (« Retour en sécurité », Retour, Réessayer) rend le focus à la
  *   page (ou à la barre) : son bouton le détenait et ne le donne à personne en disparaissant.
@@ -72,10 +72,10 @@ internal fun rememberBrowserFocus(
         val isPageFocusOwner = !current.isOverlayOpen && !current.isInterfaceMode && viewModel.pageState.value !is PageState.Error
         if (isPageFocusOwner) webView.requestFocus()
     }
-    // Sortie du plein écran : retour au menu ouvert, sinon à la page (ou à la barre).
+    // Sortie du plein écran : retour à la surcouche ouverte (menu, Historique, saisie), sinon à la page (ou à la barre).
     AfterClosed(layers.isFullscreen) {
-        val isMenuOpen = viewModel.layers.value.isMenuOpen
-        if (!isMenuOpen) focusToolbarOr(focus.address)
+        val isOverlayOpen = viewModel.layers.value.isOverlayOpen
+        if (!isOverlayOpen) focusToolbarOr(focus.address)
     }
     AfterClosed(layers.isAddressInputOpen) { focusToolbarOr(focus.address) }
     // « Historique » ferme le menu en ouvrant l'écran Historique : celui-ci prend le focus, le menu ne le rend pas.

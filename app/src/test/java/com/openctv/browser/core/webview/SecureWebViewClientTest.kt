@@ -1,7 +1,9 @@
 package com.openctv.browser.core.webview
 
+import android.webkit.WebResourceRequest
 import com.google.common.truth.Truth.assertThat
 import io.mockk.confirmVerified
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Test
@@ -19,6 +21,28 @@ class SecureWebViewClientTest {
         assertThat(isHandled).isTrue()
         verify(exactly = 1) { webView.onRendererGone() }
         verify(exactly = 1) { listener.onRendererGone() }
+    }
+
+    private fun request(address: String, isMainFrame: Boolean = true) = mockk<WebResourceRequest> {
+        every { url } returns mockk { every { this@mockk.toString() } returns address }
+        every { isForMainFrame } returns isMainFrame
+    }
+
+    @Test
+    fun `Given a page on screen When the user follows a link Then the screen is told before the server answers`() {
+        val isIntercepted = client.shouldOverrideUrlLoading(webView, request(url))
+
+        assertThat(isIntercepted).isFalse()
+        verify(exactly = 1) { listener.onNavigationRequested(url) }
+    }
+
+    @Test
+    fun `Given a refused link, an http link or a frame of the page When it is followed Then no page is announced as loading`() {
+        client.shouldOverrideUrlLoading(webView, request("intent://scan/"))
+        client.shouldOverrideUrlLoading(webView, request("http://neverssl.com/"))
+        client.shouldOverrideUrlLoading(webView, request("https://ads.example/", isMainFrame = false))
+
+        verify(exactly = 0) { listener.onNavigationRequested(any()) }
     }
 
     @Test

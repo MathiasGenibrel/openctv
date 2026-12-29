@@ -132,8 +132,8 @@ fun BrowserScreen(
     }
 
     // La décision revient au ViewModel ; la vue ne fournit que l'état d'historique de sa WebView.
-    // Saisie ou historique ouverts : c'est eux qui traitent Retour (leur BackHandler ferme la surcouche).
-    BackHandler(enabled = !layers.isAddressInputOpen && !layers.isHistoryOpen) { viewModel.onBack(canGoBack = webView.canGoBack()) }
+    // Saisie ou historique affichés : c'est eux qui traitent Retour (leur BackHandler ferme la surcouche).
+    BackHandler(enabled = layers.isBackHandledByBrowser) { viewModel.onBack(canGoBack = webView.canGoBack()) }
 
     val focus = rememberBrowserFocus(viewModel, webView, layers, pageState)
     val toolbarActions = remember(viewModel) {
@@ -180,11 +180,11 @@ fun BrowserScreen(
             retryFocus = focus.retry,
             warningActions = warningActions,
             isWarningOptionsOpen = layers.isWarningOptionsOpen,
+            hudAlpha = hudAlpha,
             toolbar = {
                 if (hud.isToolbarShown) {
-                    // Masquée par fondu mais toujours composée : le focus reste sur son élément.
+                    // Masquée par fondu (hudAlpha) mais toujours composée : le focus reste sur son élément.
                     BrowserToolbar(
-                        modifier = Modifier.hudFade(hudAlpha),
                         state = toolbarState,
                         actions = toolbarActions,
                         isInteractive = hud.isToolbarInteractive,
@@ -209,12 +209,13 @@ fun BrowserScreen(
             null
         }
         bottomMessage?.let { BottomSnackbar(it, bottomHint, Modifier.hudFade(hudAlpha)) }
-        // Plein écran : le menu (son Retour, son piège à focus) laisse la main au lecteur, et revient après.
+        // Plein écran : les surcouches (leur Retour, leur piège à focus) laissent la main au lecteur, et reviennent après.
         val isMenuShown = layers.isMenuOpen && !layers.isFullscreen
         if (isMenuShown) menu()
         val isHistoryShown = layers.isHistoryOpen && !layers.isFullscreen
         if (isHistoryShown) history()
-        layers.addressInput?.let { addressInput(it) }
+        val shownInput = layers.addressInput.takeUnless { layers.isFullscreen }
+        shownInput?.let { addressInput(it) }
         if (fullscreen.view != null) ImmersiveMode()
     }
 }

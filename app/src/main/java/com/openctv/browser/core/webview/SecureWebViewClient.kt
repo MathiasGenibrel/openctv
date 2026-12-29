@@ -55,10 +55,15 @@ class SecureWebViewClient(
         val requestUrl = request.url.toString()
         return when (val decision = guard.navigationOf(requestUrl, request.isForMainFrame)) {
             // Seule une navigation réellement suivie (lien, redirection) devient le cadre principal attendu.
-            NavigationDecision.Allow -> false.also { guard.onMainFrameRequest(requestUrl, request.isForMainFrame) }
+            NavigationDecision.Allow -> false.also { onNavigationFollowed(requestUrl, request.isForMainFrame) }
             NavigationDecision.Refuse -> true
             is NavigationDecision.WarnHttp -> true.also { warnInsecureHttp(decision.warningFor(requestUrl)) }
         }
+    }
+
+    private fun onNavigationFollowed(url: String, isMainFrame: Boolean) {
+        guard.onMainFrameRequest(url, isMainFrame)
+        if (isMainFrame) listener.onNavigationRequested(url)
     }
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {

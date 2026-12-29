@@ -35,8 +35,12 @@ import com.openctv.browser.features.browser.domain.ElementKeys
 import com.openctv.browser.features.browser.domain.KeyPhase
 import com.openctv.browser.features.browser.domain.PadKey
 import com.openctv.browser.features.browser.domain.HudAutoHide
+import com.openctv.browser.features.browser.domain.LastPageRecorder
 import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.browser.domain.PageTextFocus
+import com.openctv.browser.features.browser.domain.PendingNavigation
+import com.openctv.browser.features.browser.domain.isSameAddress
+import com.openctv.browser.features.browser.domain.isVeiled
 import com.openctv.browser.features.browser.domain.revealedByCommit
 import com.openctv.browser.features.browser.domain.withProgress
 import com.openctv.browser.features.browser.domain.PageUnderError
@@ -51,6 +55,7 @@ import com.openctv.browser.features.browser.domain.toolbarStateOf
 import com.openctv.browser.features.search.domain.SearchMode
 import com.openctv.browser.features.search.domain.SearchRequest
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -105,8 +110,8 @@ sealed interface BrowserCommand {
 class BrowserViewModel(
     initialUrl: String,
     private val bookmarks: BookmarksContract,
-    /** Appelé à chaque page chargée avec succès (alimente « Reprendre la dernière page »). */
-    private val onPageVisited: (String) -> Unit = {},
+    /** Page à mémoriser pour « Reprendre la dernière page », cf. [LastPageRecorder]. */
+    onPageVisited: (String) -> Unit = {},
     /** Délai d'inactivité avant masquage de l'interface, lu à chaque activité (`null` = jamais). */
     hudHideDelay: () -> Duration? = { null },
     /** Exceptions de sécurité accordées (HTTP, certificat) : décident d'avertir ou d'afficher la page. */
@@ -122,7 +127,11 @@ class BrowserViewModel(
 ) : ViewModel(), WebPageListener {
     private val _pageUrl = MutableStateFlow(initialUrl)
 
-    /** Adresse de la page affichée, suivie aussi dans les applications monopage (cf. [onUrlChanged]). */
+    /**
+     * Adresse dont parle l'écran : la page visible, suivie aussi dans les applications monopage ([onUrlChanged]), ou celle
+     * qui la recouvre (voile de chargement, erreur, avertissement). Un lien suivi n'y change rien tant que le moteur ne l'a
+     * pas validé. Cadenas, favori, zoom et mode de navigation en découlent.
+     */
     val pageUrl: StateFlow<String> = _pageUrl.asStateFlow()
 
     /**
@@ -152,14 +161,32 @@ class BrowserViewModel(
     private val _canGoBack = MutableStateFlow(false)
     private val _canGoForward = MutableStateFlow(false)
 
-    /** Hôte dont la page principale est affichée malgré un certificat invalide (exception accordée), sinon `null`. */
-    private val _unverifiedCertificateHost = MutableStateFlow<String?>(null)
+    /**
+     * Hôtes acceptés malgré un certificat invalide (exception accordée) : celui de la page affichée et, tant qu'elle
+     * attend le serveur, celui de la page demandée. La barre ne signale que celui de [pageUrl].
+     */
+    private val _unverifiedCertificateHosts = MutableStateFlow<Set<String>>(emptySet())
 
     /** Dernier hôte pour lequel un message « page non sécurisée » a été montré : un seul message par site visité. */
     private var announcedInsecureHost: String? = null
 
     /** Dernière adresse entrée dans l'historique de la WebView ([onUrlChanged]) : la page qu'elle affiche vraiment. */
     private var committedUrl: String? = null
+
+    /** [committedUrl] est entrée dans l'historique en échec : la WebView n'y affiche que la page d'erreur du moteur. */
+    private var isCommittedPageFailed = false
+
+    /** Page où mène Retour depuis la page en échec ([isCommittedPageFailed]), pour la nommer ; `null` = inconnue. */
+    private var urlBehindFailure: String? = null
+
+    /** Page que la WebView affiche vraiment et qu'on peut rendre à l'utilisateur sans la recharger ; `null` = aucune. */
+    private val intactPageUrl: String? get() = committedUrl.takeUnless { isCommittedPageFailed }
+
+    /** Navigation demandée, pas encore validée par le moteur ; `null` = aucune. Affichée si [_pageState] est `Loading`. */
+    private var pendingNavigation: PendingNavigation? = null
+    private var announceJob: Job? = null
+
+    private val lastPage = LastPageRecorder(viewModelScope, onPageVisited)
 
     /** Titre de la page en cours de chargement ou affichée ; vide tant que la page n'en a pas donné. */
     private var pageTitle: String = ""
@@ -182,8 +209,8 @@ class BrowserViewModel(
     private var isWebViewLost = false
 
     /**
-     * Page que recouvrait un écran d'erreur ou d'avertissement quand son moteur est mort. La WebView neuve ne la
-     * contient pas : Retour depuis l'avertissement la recharge, au lieu de la ré-afficher.
+     * Page que recouvrait un écran d'erreur ou d'avertissement quand sa WebView a été remplacée (moteur mort, activité
+     * recréée). La neuve ne la contient pas : Retour depuis l'avertissement la recharge, au lieu de la ré-afficher.
      */
     private var lostPageUrl: String? = null
 
@@ -240,7 +267,7 @@ class BrowserViewModel(
         // Un changement de couche, d'état de la page (menu fermé, chargement fini…) ou de message bref (affiché,
         // effacé) compte comme une activité : l'interface ne se masque jamais juste après, le délai repart de zéro.
         viewModelScope.launch {
-            val pageStateKind = _pageState.map { it::class }.distinctUntilChanged()
+            val pageStateKind = _pageState.map { it::class to it.isVeiled }.distinctUntilChanged()
             val isNoticeShown = _notice.map { it != null }.distinctUntilChanged()
             combine(_layers, pageStateKind, isNoticeShown) { _, _, _ -> }.collect { autoHide.onUserActivity() }
         }
@@ -263,12 +290,13 @@ class BrowserViewModel(
      * Une touche de la télécommande vient d'arriver (appui, répétition ou relâchement) : elle relance le minuteur.
      * Renvoie `true` si elle ne doit rien faire d'autre que réafficher l'interface masquée : la touche qui
      * réaffiche est avalée jusqu'à son relâchement ([RevealKeyGuard]), rien n'est transmis à la page, au curseur
-     * ni à la barre. Retour garde son rôle et réaffiche aussi.
+     * ni à la barre. Retour garde son rôle et réaffiche aussi, comme toute touche en navigation par éléments
+     * ([BrowserHud.isRevealKeySwallowed]).
      */
     fun onRemoteKey(key: RemoteKey): Boolean {
-        val wasHidden = currentHud().isHidden
+        val isSwallowable = currentHud().isRevealKeySwallowed
         autoHide.onUserActivity()
-        return revealKeys.swallows(key, isHudHidden = wasHidden)
+        return revealKeys.swallows(key, isHudHidden = isSwallowable)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -279,9 +307,10 @@ class BrowserViewModel(
 
     /** Contenu de la barre d'outils (boutons actifs, Actualiser/Arrêter, adresse, favori). */
     val toolbar: StateFlow<ToolbarState> = combine(
-        combine(_pageState, _pageUrl, _unverifiedCertificateHost, ::Triple),
+        combine(_pageState, _pageUrl, _unverifiedCertificateHosts, ::Triple),
         combine(_canGoBack, _canGoForward, isBookmarked, ::Triple),
-    ) { (pageState, pageUrl, unverifiedHost), (canGoBack, canGoForward, isBookmarked) ->
+    ) { (pageState, pageUrl, unverifiedHosts), (canGoBack, canGoForward, isBookmarked) ->
+        val unverifiedHost = SiteHost.of(pageUrl).takeIf { it in unverifiedHosts }
         toolbarStateOf(pageState, pageUrl, canGoBack, canGoForward, isBookmarked, unverifiedHost)
     }.stateIn(
         viewModelScope,
@@ -304,15 +333,20 @@ class BrowserViewModel(
         if (!isAwaitingUser) load(_pageUrl.value)
     }
 
-    /** L'historique vit dans la WebView : une WebView neuve n'en a pas. */
+    /** Page, historique et navigation en attente vivent dans la WebView : une WebView neuve n'en a pas. */
     private fun forgetHistory() {
+        if (!isPageDisplayed) lostPageUrl = intactPageUrl ?: lostPageUrl
         committedUrl = null
+        isCommittedPageFailed = false
+        urlBehindFailure = null
+        pendingNavigation = null
         _canGoBack.value = false
         _canGoForward.value = false
     }
 
     /** L'app passe en pause (Accueil, panneau du système par-dessus) : Android peut dès lors reprendre la RAM de la page. */
     fun onScreenHidden() {
+        lastPage.flush()
         offScreenLossJob?.cancel()
         mayHaveDiedOffScreen = true
     }
@@ -339,7 +373,6 @@ class BrowserViewModel(
         val isErrorShown = !isPageDisplayed
         val isOffScreenLoss = mayHaveDiedOffScreen
         mayHaveDiedOffScreen = false
-        if (isErrorShown) lostPageUrl = committedUrl ?: lostPageUrl
         isWebViewLost = true
         dropPageCommands()
         forgetHistory()
@@ -360,21 +393,23 @@ class BrowserViewModel(
     fun retry() = load(_pageUrl.value)
 
     /**
-     * Retour retire la couche la plus haute, ré-affiche la page restée sous un écran d'erreur, recule dans
-     * l'historique, puis revient à l'accueil : la règle est dans [backAction], le ViewModel n'en fournit que les faits.
+     * Retour retire la couche la plus haute, ré-affiche la page restée sous un écran d'erreur, annule la navigation en
+     * attente, recule dans l'historique, puis revient à l'accueil : la règle est dans [backAction], le ViewModel n'en
+     * fournit que les faits.
      */
     fun onBack(canGoBack: Boolean) {
         autoHide.onUserActivity()
-        val shownPageUrl = committedUrl ?: lostPageUrl
-        when (_layers.value.backAction(canGoBack, pageUnderError(shownPageUrl))) {
+        val shownPageUrl = intactPageUrl ?: lostPageUrl
+        when (_layers.value.backAction(canGoBack, pageUnderError(shownPageUrl), isNavigationCancelable)) {
             BackAction.DismissError -> shownPageUrl?.let(::showPreviousPage)
+            BackAction.CancelLoading -> cancelNavigation()
             BackAction.ExitFullscreen -> _commands.trySend(BrowserCommand.ExitFullscreen)
             BackAction.CloseHistory -> closeHistory()
             BackAction.CloseAddressInput -> closeAddressInput()
             BackAction.CloseMenu -> closeMenu()
             BackAction.ExitInterface -> exitInterfaceMode()
             BackAction.CollapseWarningOptions -> setWarningOptionsOpen(false)
-            BackAction.GoBackInHistory -> _commands.trySend(BrowserCommand.GoBack)
+            BackAction.GoBackInHistory -> goBackInHistory()
             BackAction.LeaveBrowser -> _commands.trySend(BrowserCommand.Close)
         }
     }
@@ -403,6 +438,62 @@ class BrowserViewModel(
         setWarningOptionsOpen(false)
         _pageUrl.value = url
         _pageState.value = PageState.Loaded(siteLabelOf(url))
+    }
+
+    /**
+     * Une navigation attend le serveur au-dessus d'une page intacte : Retour l'annule. Sauf si elle vient elle-même d'un
+     * Retour : l'utilisateur qui insiste veut reculer encore, pas revenir sur la page qu'il quitte.
+     */
+    private val isNavigationCancelable: Boolean
+        get() {
+            val state = _pageState.value as? PageState.Loading ?: return false
+            val pending = pendingNavigation ?: return false
+            val isPageBehind = state.isPageShown || intactPageUrl != null
+            return isPageBehind && !pending.isGoingBack
+        }
+
+    /** Arrêter ou Retour pendant une navigation en attente. */
+    private fun cancelNavigation() {
+        _commands.trySend(BrowserCommand.Stop)
+        abandonNavigation()
+    }
+
+    /**
+     * La navigation en attente n'aboutira pas : la page que la WebView n'a jamais quittée redevient la page courante, avec
+     * son adresse. S'il n'y en a pas (première page, page en échec), un écran d'erreur remplace la WebView vide.
+     */
+    private fun abandonNavigation() {
+        val isPageShown = (_pageState.value as? PageState.Loading)?.isPageShown == true
+        val shownUrl = if (isPageShown) _pageUrl.value else intactPageUrl
+        pendingNavigation = null
+        if (shownUrl == null) return onLoadError(WebLoadError(_pageUrl.value, LoadErrorCause.Unknown))
+        _pageUrl.value = shownUrl
+        _pageState.value = PageState.Loaded(siteLabelOf(shownUrl))
+    }
+
+    private fun goBackInHistory() {
+        awaitHistoryPage(isGoingBack = true)
+        _commands.trySend(BrowserCommand.GoBack)
+    }
+
+    /** Précédent, Suivant ou Retour : cette attente remplace celle en cours, dont la fin n'aura plus rien à dire à l'écran. */
+    private fun awaitHistoryPage(isGoingBack: Boolean) {
+        // Page validée qui charge encore : c'est elle qui se termine ou est remplacée, il n'y a pas d'autre attente à suivre.
+        val isNothingAwaited = pendingNavigation == null && _pageState.value !is PageState.Loaded
+        if (isNothingAwaited) return
+        pendingNavigation = PendingNavigation(isShownPageLoading = isShownPageLoading, isGoingBack = isGoingBack)
+        if (_pageState.value.isVeiled) dropRequestedAddress(isGoingBack)
+    }
+
+    /**
+     * L'adresse sous le voile n'est plus demandée : l'écran parle de la page que la WebView affiche encore ou, si elle est en
+     * échec, de celle que Retour recharge, toujours sous le voile.
+     */
+    private fun dropRequestedAddress(isGoingBack: Boolean) {
+        val shownUrl = intactPageUrl
+        val url = shownUrl ?: urlBehindFailure.takeIf { isGoingBack } ?: return
+        _pageUrl.value = url
+        _pageState.value = PageState.Loading(siteLabelOf(url), progress = 0f, isPageShown = shownUrl != null)
     }
 
     /** « Options avancées » d'un avertissement de sécurité : déplie ou replie le panneau. */
@@ -566,6 +657,7 @@ class BrowserViewModel(
      */
     fun forgetOpenPage() {
         isPageForgotten = true
+        lastPage.forget()
     }
 
     /**
@@ -579,23 +671,27 @@ class BrowserViewModel(
     }
 
     fun goBack() {
-        if (_canGoBack.value) _commands.trySend(BrowserCommand.GoBack)
+        if (_canGoBack.value) goBackInHistory()
     }
 
     fun goForward() {
-        if (_canGoForward.value) _commands.trySend(BrowserCommand.GoForward)
+        if (!_canGoForward.value) return
+        awaitHistoryPage(isGoingBack = false)
+        _commands.trySend(BrowserCommand.GoForward)
     }
 
     /**
-     * Actualiser ou, pendant le chargement, Arrêter. Un rechargement laisse `onPageStarted` décider de
-     * l'affichage (la page reste visible sous la barre de progression) ; après une erreur, on recharge
-     * l'adresse via [retry] puisque la WebView n'affiche pas de vraie page.
+     * Actualiser ou, pendant le chargement, Arrêter : la page déjà validée reste telle quelle ; une navigation encore en
+     * attente rend la page d'avant ([cancelNavigation]). Un rechargement laisse le moteur l'annoncer (la page reste
+     * visible sous la barre de progression) ; après une erreur, on recharge l'adresse via [retry] puisque la WebView
+     * n'affiche pas de vraie page.
      */
     fun onReloadOrStop() {
         when (val state = _pageState.value) {
             is PageState.Loading -> {
+                if (pendingNavigation != null) return cancelNavigation()
                 _commands.trySend(BrowserCommand.Stop)
-                // WebView n'appelle pas onPageFinished après stopLoading : on clôt le chargement ici.
+                // Selon ce qu'il restait à charger, le moteur n'annonce pas toujours la fin : on clôt le chargement ici.
                 _pageState.value = PageState.Loaded(state.site)
             }
             is PageState.Error -> retry()
@@ -746,14 +842,37 @@ class BrowserViewModel(
     private val isPageDisplayed: Boolean
         get() = _pageState.value !is PageState.Error
 
+    /** La page que la WebView affiche n'a pas fini de charger, même si une autre navigation a été demandée depuis. */
+    private val isShownPageLoading: Boolean
+        get() = pendingNavigation?.isShownPageLoading ?: (_pageState.value is PageState.Loading && committedUrl != null)
+
+    /**
+     * Lien suivi, ou redirection d'une navigation déjà en attente : la progression s'affiche tout de suite, au-dessus de la
+     * page encore visible. Son adresse et son cadenas ne changent qu'à la validation ([onPageStarted]).
+     */
+    override fun onNavigationRequested(url: String) {
+        val state = _pageState.value
+        // Page qui navigue d'elle-même sous une erreur ou un avertissement : l'écran ne parle pas d'elle.
+        if (state is PageState.Error) return
+        val pending = pendingNavigation ?: PendingNavigation(isShownPageLoading = isShownPageLoading)
+        pendingNavigation = pending.copy(url = url)
+        showLoadingOverPage()
+    }
+
+    private fun showLoadingOverPage(progress: Int = 0) {
+        val page = _pageState.value as? PageState.Loaded ?: return
+        _pageState.value = PageState.Loading(page.site, progress / 100f, isPageShown = true)
+    }
+
     override fun onPageStarted(url: String) {
+        pendingNavigation = null
         pageTextFocus.onPageInteraction()
         pageTitle = ""
         recordedUrl = null
         isPageForgotten = false
         _pageUrl.value = url
         val host = SiteHost.of(url)
-        if (host != _unverifiedCertificateHost.value) _unverifiedCertificateHost.value = null
+        _unverifiedCertificateHosts.update { hosts -> hosts.filter { it == host }.toSet() }
         if (host != announcedInsecureHost) announcedInsecureHost = null
         announceInsecureHttp(url, host)
         val isPageShown = when (val state = _pageState.value) {
@@ -765,51 +884,122 @@ class BrowserViewModel(
     }
 
     override fun onUrlChanged(url: String, canGoBack: Boolean, canGoForward: Boolean) {
+        val state = _pageState.value
+        val pending = pendingNavigation
+        val isOtherPage = url != _pageUrl.value && url != committedUrl
+        val isOtherAddressAwaited = pending != null && committedUrl != null && !isSameAddress(url, pending.url)
+        val isPageCovered = state is PageState.Error || (state.isVeiled && isOtherAddressAwaited)
+        val isNewAddress = url != recordedUrl
+        val previousUrl = committedUrl
         committedUrl = url
+        isCommittedPageFailed = state is PageState.Error && isSameAddress(url, failedUrl)
+        urlBehindFailure = when {
+            !isCommittedPageFailed -> null
+            // Réessayée, encore en échec : elle garde sa place dans l'historique.
+            isSameAddress(url, previousUrl) -> urlBehindFailure
+            // Atteinte par Retour : la page quittée est devant elle, pas derrière.
+            canGoForward -> null
+            else -> previousUrl
+        }
         lostPageUrl = null
-        val isOtherPage = url != _pageUrl.value
         if (isOtherPage) isPageForgotten = false
-        _pageUrl.value = url
         _canGoBack.value = canGoBack
         _canGoForward.value = canGoForward
+        // Page recouverte (erreur, voile d'une autre adresse) qui change d'adresse d'elle-même : l'écran ne parle pas d'elle.
+        if (isPageCovered) {
+            if (isNewAddress) recordedUrl = null
+            return
+        }
+        _pageUrl.value = url
+        // Validée sans nouveau document (ancre, page précédente d'un site monopage). Sinon un lien attend toujours sa réponse.
+        val isValidated = state.isVeiled || state is PageState.Loaded
+        if (isValidated) pendingNavigation = null
         // Navigation interne d'une page déjà affichée (`pushState`, YouTube…) : pas de nouveau chargement, donc pas
         // d'onPageFinished. Un chargement en cours sera enregistré à sa fin ; une erreur ou un avertissement, jamais.
-        val isShownPage = _pageState.value is PageState.Loaded
-        val isNewAddress = url != recordedUrl
-        if (isShownPage && isNewAddress) recordVisit(url)
+        val isShownPageLoaded = state is PageState.Loaded || pendingNavigation?.isShownPageLoading == false
+        if (isShownPageLoaded && isNewAddress && !isPageForgotten) {
+            lastPage.onAddressChanged(url)
+            recordVisit(url)
+        }
         // L'adresse est validée par le moteur : la page courante est celle de la navigation (cache, redirection,
         // même adresse), il n'y a plus de raison de la masquer si `onPageCommitVisible` n'est pas venu.
         _pageState.update { it.revealedByCommit() }
     }
 
+    /**
+     * Le moteur annonce sa progression dès qu'il demande une page au serveur, y compris pour ce qui ne passe pas par
+     * [onNavigationRequested] (Précédent, Actualiser, formulaire). Tant qu'une navigation attend, il n'annonce 100 % que
+     * si elle s'arrête sans page.
+     */
     override fun onProgressChanged(progress: Int) {
-        val state = _pageState.value
-        if (state is PageState.Loading) {
-            _pageState.value = state.withProgress(progress)
+        val isOver = progress >= 100
+        when (val state = _pageState.value) {
+            is PageState.Loaded -> if (isOver) pendingNavigation = null else announceLoading(progress)
+            is PageState.Loading -> when {
+                pendingNavigation == null -> _pageState.value = state.withProgress(progress)
+                isOver -> abandonNavigation()
+                // La page validée est toujours celle d'avant : sa progression ne lève jamais le voile d'une autre adresse.
+                else -> _pageState.value = state.copy(progress = state.withProgress(progress).progress)
+            }
+            is PageState.Error -> Unit
+        }
+    }
+
+    /**
+     * Une page chargée se remet à travailler : navigation, ou simple changement d'adresse d'un site monopage, qui annonce
+     * 10 % puis 100 % aussitôt. Sans [ANNOUNCE_DELAY], la barre clignoterait et l'interface masquée reviendrait à chacun.
+     */
+    private fun announceLoading(progress: Int) {
+        val isAlreadyAwaited = pendingNavigation != null && announceJob?.isActive == true
+        if (isAlreadyAwaited) return
+        pendingNavigation = pendingNavigation ?: PendingNavigation()
+        announceJob?.cancel()
+        announceJob = viewModelScope.launch {
+            delay(ANNOUNCE_DELAY)
+            if (pendingNavigation != null) showLoadingOverPage(progress)
         }
     }
 
     /**
      * Premier rendu visible : le voile de chargement se retire, la progression continue jusqu'à [onPageFinished].
-     * Seul un chargement en cours est concerné : un avertissement ou une erreur (page HTTP / certificat refusés)
-     * n'a rien de visible à révéler, et le voile n'est jamais retiré sous eux.
+     * Seul un chargement validé est concerné : un avertissement ou une erreur (page HTTP / certificat refusés)
+     * n'a rien de visible à révéler, et le voile n'est jamais retiré sous eux. Tant que la navigation attend, le rendu
+     * annoncé est celui de la page d'avant.
      */
     override fun onPageCommitVisible(url: String) {
         val state = _pageState.value
-        if (state is PageState.Loading && !state.isPageShown) {
+        val isAwaitingPage = pendingNavigation != null
+        if (state is PageState.Loading && !isAwaitingPage) {
             _pageState.value = state.copy(isPageShown = true)
         }
     }
 
+    /**
+     * Chromium « termine » aussi une adresse qu'il abandonne (remplacée par une autre, arrêtée, réponse sans page) : seule
+     * la fin de la page que la WebView affiche en fait une page chargée et l'enregistre. Celle d'une navigation en attente
+     * n'y met pas fin : elle peut venir de la demande qu'elle a remplacée (double OK). L'abandon se lit à 100 %.
+     */
     override fun onPageFinished(url: String) {
         val state = _pageState.value
         // Après une erreur, WebView termine quand même « la page » (sa page d'erreur interne).
-        val isShowingError = state is PageState.Error
-        if (!isShowingError) {
-            _pageState.value = PageState.Loaded(siteLabelOf(url))
-            if (!isPageForgotten) onPageVisited(url)
-            recordVisit(url)
+        if (state is PageState.Error) return
+        val pending = pendingNavigation.takeIf { state is PageState.Loading }
+        when {
+            pending == null -> if (isSameAddress(url, _pageUrl.value)) {
+                _pageState.value = PageState.Loaded(siteLabelOf(url))
+                recordLoadedPage(url)
+            }
+            pending.isEndOfShownPage(url, committedUrl) -> {
+                pendingNavigation = pending.copy(isShownPageLoading = false)
+                recordLoadedPage(url)
+            }
         }
+    }
+
+    private fun recordLoadedPage(url: String) {
+        if (isPageForgotten) return
+        lastPage.onPageLoaded(url)
+        recordVisit(url)
     }
 
     override fun onTitleChanged(title: String) {
@@ -828,16 +1018,20 @@ class BrowserViewModel(
 
     override fun onLoadError(error: WebLoadError) {
         recordedUrl = null
+        pendingNavigation = null
         failedUrl = error.url ?: _pageUrl.value
+        if (isSameAddress(failedUrl, committedUrl)) isCommittedPageFailed = true
+        // L'écran parle de la page en échec : la barre, Actualiser et le menu aussi. Retour rend l'adresse de la page dessous.
+        _pageUrl.value = failedUrl
         setWarningOptionsOpen(false)
         pageTextFocus.onPageCovered()
         _pageState.value = PageState.Error(siteLabelOf(failedUrl), error.cause, error.warning)
     }
 
     override fun onUnverifiedCertificateAccepted(url: String) {
-        val host = SiteHost.of(url)
-        _unverifiedCertificateHost.value = host
-        if (host != null && host != announcedInsecureHost) {
+        val host = SiteHost.of(url) ?: return
+        _unverifiedCertificateHosts.update { it + host }
+        if (host != announcedInsecureHost) {
             announcedInsecureHost = host
             showNotice(BrowserNotice.UnverifiedCertificateShown)
         }
@@ -854,15 +1048,21 @@ class BrowserViewModel(
 
     /** Seul chemin vers `loadUrl` : `loadUrl` contourne `shouldOverrideUrlLoading`, la politique est appliquée ici. */
     private fun load(url: String) {
+        // Déjà demandée (favori appelé deux fois) : la redemander annulerait la première, dont la fin tromperait l'écran.
+        if (pendingNavigation?.url == url && _pageState.value.isVeiled) return
+        val state = freshStateFor(url)
+        val isAllowed = state is PageState.Loading
+        // WebView en cours de remplacement : c'est la neuve qui chargera la page ([onWebViewReady]).
+        val isSent = isAllowed && !isWebViewLost
+        // Rien ne remplace dans le moteur la navigation en attente : sans arrêt, sa page chasserait l'avertissement.
+        if (!isAllowed && pendingNavigation != null) _commands.trySend(BrowserCommand.Stop)
+        pendingNavigation = if (isSent) PendingNavigation(url, isShownPageLoading) else null
         _pageUrl.value = url
         failedUrl = url
         setWarningOptionsOpen(false)
-        val state = freshStateFor(url)
-        if (state is PageState.Error) pageTextFocus.onPageCovered()
+        if (!isAllowed) pageTextFocus.onPageCovered()
         _pageState.value = state
-        val isAllowed = state is PageState.Loading
-        // WebView en cours de remplacement : c'est la neuve qui chargera la page ([onWebViewReady]).
-        if (isAllowed && !isWebViewLost) _commands.trySend(BrowserCommand.Load(url))
+        if (isSent) _commands.trySend(BrowserCommand.Load(url))
     }
 
     private fun freshStateFor(url: String): PageState {
@@ -874,10 +1074,14 @@ class BrowserViewModel(
         }
     }
 
+    /** L'écran est quitté : l'adresse d'un site monopage encore en attente est la dernière page. */
+    override fun onCleared() = lastPage.flush()
+
     companion object {
         private const val STOP_TIMEOUT_MS = 5_000L
         val NOTICE_DURATION = 4.seconds
         val CURSOR_HELP_DURATION = 8.seconds
         val OFF_SCREEN_LOSS_GRACE = 3.seconds
+        val ANNOUNCE_DELAY = 300.milliseconds
     }
 }

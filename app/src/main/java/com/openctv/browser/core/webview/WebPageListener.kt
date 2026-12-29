@@ -2,8 +2,20 @@ package com.openctv.browser.core.webview
 
 /** Événements de chargement remontés par la WebView, tous sur le thread principal. */
 interface WebPageListener {
+    /**
+     * Navigation de la page principale vers [url] acceptée (lien, redirection) : le moteur attend le serveur, la page
+     * d'avant est toujours affichée. Ni `loadUrl`, ni l'historique, ni un rechargement, ni un formulaire n'y passent : seul
+     * [onProgressChanged] les annonce.
+     */
+    fun onNavigationRequested(url: String)
+
+    /** Page validée par le moteur : elle remplace la précédente. */
     fun onPageStarted(url: String)
+
+    /** De 0 à 100, dès la demande au serveur. 100 sans page validée depuis cette demande : la navigation s'est arrêtée. */
     fun onProgressChanged(progress: Int)
+
+    /** Fin de chargement de [url], qui n'est pas toujours la page affichée : Chromium « termine » aussi une adresse abandonnée. */
     fun onPageFinished(url: String)
 
     /**
