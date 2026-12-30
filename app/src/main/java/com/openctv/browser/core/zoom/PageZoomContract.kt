@@ -1,7 +1,6 @@
 package com.openctv.browser.core.zoom
 
 import com.openctv.browser.core.common.Resource
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -17,11 +16,4 @@ interface PageZoomContract {
 
     /** Retire le zoom propre de [host] : le site revient au niveau par défaut. */
     suspend fun remove(host: String): Resource<Unit>
-}
-
-/** Aucun site avec son propre zoom : valeur par défaut des composants qui n'ont pas besoin du stockage (tests, aperçus). */
-object NoPageZoom : PageZoomContract {
-    override val sites: StateFlow<Resource<List<SiteZoom>>> = MutableStateFlow(Resource.Success(emptyList()))
-    override suspend fun set(host: String, zoom: PageZoom): Resource<Unit> = Resource.Success(Unit)
-    override suspend fun remove(host: String): Resource<Unit> = Resource.Success(Unit)
 }

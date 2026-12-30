@@ -9,7 +9,6 @@ import com.openctv.browser.features.adblock.domain.AdBlockContract
 import com.openctv.browser.features.adblock.domain.FilterListsState
 import com.openctv.browser.features.browser.domain.AdBlockStatus
 import com.openctv.browser.features.browser.domain.BrowserMenuPanel
-import com.openctv.browser.features.browser.domain.MenuWriteFailure
 import com.openctv.browser.features.browser.ui.BrowserMenuViewModel
 import com.openctv.browser.features.settings.FakeSettingsStore
 import com.openctv.browser.features.settings.data.SettingsImpl
@@ -39,7 +38,8 @@ class BrowserMenuViewModelTest {
     private val url = "https://www.arte.tv/fr/"
     private val bookmarks = FakeBookmarks()
     private val adBlock = FakeAdBlock()
-    private val failures = mutableListOf<MenuWriteFailure>()
+    private val adBlockChoices = mutableListOf<Pair<Boolean, Resource<Unit>>>()
+    private var bookmarkToggles = 0
     private val pageZoom = MutableStateFlow(PageZoom.Full)
     private val chosenZooms = mutableListOf<PageZoom>()
 
@@ -56,7 +56,9 @@ class BrowserMenuViewModelTest {
             scope = backgroundScope,
         )
         return BrowserMenuViewModel(
-            MutableStateFlow(url), settings, adBlock, bookmarks, onWriteFailed = { failures += it },
+            MutableStateFlow(url), settings, adBlock, bookmarks,
+            onAdBlockToggled = { isEnabled, result -> adBlockChoices += isEnabled to result },
+            onBookmarkToggled = { bookmarkToggles++ },
             pageZoom = pageZoom, onZoomChosen = { chosenZooms += it },
         )
             .also { viewModel -> backgroundScope.launch { viewModel.state.collect {} } }
@@ -73,7 +75,7 @@ class BrowserMenuViewModelTest {
             scope = backgroundScope,
         )
         val viewModel = BrowserMenuViewModel(
-            MutableStateFlow(url), settings, adBlock, bookmarks, onWriteFailed = {},
+            MutableStateFlow(url), settings, adBlock, bookmarks, onAdBlockToggled = { _, _ -> }, onBookmarkToggled = {},
             navigationMode = modes, onNavigationToggled = { toggles++ },
         ).also { viewModel -> backgroundScope.launch { viewModel.state.collect {} } }
         runCurrent()
@@ -97,7 +99,7 @@ class BrowserMenuViewModelTest {
     }
 
     @Test
-    fun `Given the blocker is on for the site When the user toggles it Then the site is excluded and the menu says so`() = runTest {
+    fun `Given the blocker is on for the site When the user toggles it Then the site is excluded and the browser is told once it is saved`() = runTest {
         val viewModel = viewModel()
 
         viewModel.toggleAdBlock()
@@ -105,10 +107,12 @@ class BrowserMenuViewModelTest {
 
         assertThat(adBlock.disabledSites).containsExactly(url)
         assertThat(viewModel.state.value.adBlock).isEqualTo(AdBlockStatus.DisabledForSite)
+        assertThat(adBlockChoices).containsExactly(false to Resource.Success(Unit))
 
         viewModel.toggleAdBlock()
         runCurrent()
 
+        assertThat(adBlockChoices.last()).isEqualTo(true to Resource.Success(Unit))
         assertThat(adBlock.disabledSites).isEmpty()
         assertThat(viewModel.state.value.adBlock).isInstanceOf(AdBlockStatus.Active::class.java)
     }
@@ -122,46 +126,34 @@ class BrowserMenuViewModelTest {
 
         assertThat(viewModel.state.value.adBlock).isEqualTo(AdBlockStatus.DisabledEverywhere)
         assertThat(adBlock.disabledSites).isEmpty()
+        assertThat(adBlockChoices).isEmpty()
     }
 
     @Test
-    fun `Given storage fails When the user toggles the blocker Then a notice is raised and the state is unchanged`() = runTest {
+    fun `Given storage fails When the user toggles the blocker Then the browser is told and the state is unchanged`() = runTest {
         adBlock.failure = "disk"
         val viewModel = viewModel()
 
         viewModel.toggleAdBlock()
         runCurrent()
 
-        assertThat(failures).containsExactly(MenuWriteFailure.AdBlock)
+        assertThat(adBlockChoices).containsExactly(false to Resource.Error("disk"))
         assertThat(viewModel.state.value.isAdBlockActive).isTrue()
     }
 
     @Test
-    fun `Given a page that is not a favorite When the user toggles the favorite twice Then it is added then removed`() = runTest {
-        val viewModel = viewModel()
+    fun `Given the menu open When the user chooses the favorite Then the browser toggles it once and the menu follows the storage`() =
+        runTest {
+            val viewModel = viewModel()
 
-        viewModel.toggleBookmark()
-        runCurrent()
-        assertThat(viewModel.state.value.isBookmarked).isTrue()
-        assertThat(bookmarks.urls).hasSize(1)
+            viewModel.toggleBookmark()
+            assertThat(bookmarkToggles).isEqualTo(1)
+            assertThat(bookmarks.urls).isEmpty()
 
-        viewModel.toggleBookmark()
-        runCurrent()
-        assertThat(viewModel.state.value.isBookmarked).isFalse()
-        assertThat(bookmarks.urls).isEmpty()
-    }
-
-    @Test
-    fun `Given favorites storage fails When the user adds the page Then a notice is raised`() = runTest {
-        bookmarks.failure = "disk"
-        val viewModel = viewModel()
-
-        viewModel.toggleBookmark()
-        runCurrent()
-
-        assertThat(failures).containsExactly(MenuWriteFailure.Bookmark)
-        assertThat(viewModel.state.value.isBookmarked).isFalse()
-    }
+            bookmarks.add(url, "Arte")
+            runCurrent()
+            assertThat(viewModel.state.value.isBookmarked).isTrue()
+        }
 
     @Test
     fun `Given a sub-panel is open When the user presses Back Then the sub-panel closes first and then Back is left to the menu`() = runTest {
@@ -208,6 +200,12 @@ private class FakeAdBlock : AdBlockContract {
     override val filterLists: StateFlow<FilterListsState> = MutableStateFlow(FilterListsState()).asStateFlow()
 
     override fun start() = Unit
+
+    override val areCachedListsLoaded = true
+
+    override suspend fun awaitCachedLists() = Unit
+
+    override suspend fun refreshIfStale() = Unit
 
     override suspend fun refreshNow(): Resource<Unit> = Resource.Success(Unit)
 

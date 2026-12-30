@@ -14,8 +14,3 @@ interface PageVisitsContract {
      */
     suspend fun recordVisit(url: String, title: String): Resource<Unit>
 }
-
-/** Sans historique (tests, écrans sans stockage) : rien n'est enregistré. */
-object NoPageVisits : PageVisitsContract {
-    override suspend fun recordVisit(url: String, title: String): Resource<Unit> = Resource.Success(Unit)
-}

@@ -18,7 +18,9 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +51,7 @@ import com.openctv.browser.core.webview.PointerAwareWebView
 import com.openctv.browser.core.webview.pageZoomLayout
 import com.openctv.browser.core.zoom.PageZoom
 import com.openctv.browser.features.browser.domain.PageState
+import com.openctv.browser.features.browser.domain.isVeiled
 
 /*
  * La page et ce qui la remplace (chargement plein écran, erreur), avec la barre d'outils et la progression
@@ -87,21 +90,30 @@ internal fun PageView(webView: PointerAwareWebView, zoom: PageZoom, isVisible: B
 internal fun WebViewLifecycle(webView: PointerAwareWebView, fullscreen: BrowserFullscreen) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, webView, fullscreen) {
-        val observer = LifecycleEventObserver { _, event ->
-            // Morte en arrière-plan, elle n'est remplacée qu'après la reprise : elle ne doit pas être réveillée.
-            if (webView.isRendererGone) return@LifecycleEventObserver
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> webView.onPause()
-                Lifecycle.Event.ON_RESUME -> webView.onResume()
-                else -> Unit
-            }
-        }
+        val observer = LifecycleEventObserver { _, event -> webView.follow(event) }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            // Quittée hors écran : la prochaine WebView naîtrait avec ses minuteurs suspendus.
+            webView.onAppShown()
             if (webView.isRendererGone) fullscreen.onHide() else fullscreen.exit()
             webView.destroy()
         }
+    }
+}
+
+/**
+ * Ce que la page fait quand l'app change d'état : en pause (panneau du système par-dessus), elle ne se dessine plus ; plus
+ * affichée du tout, elle se tait et s'arrête ([PointerAwareWebView.onAppHidden]).
+ */
+internal fun PointerAwareWebView.follow(event: Lifecycle.Event) {
+    when (event) {
+        Lifecycle.Event.ON_START -> onAppShown()
+        Lifecycle.Event.ON_STOP -> onAppHidden()
+        // Morte en arrière-plan, elle n'est remplacée qu'après la reprise : elle ne doit pas être réveillée.
+        Lifecycle.Event.ON_PAUSE -> if (!isRendererGone) onPause()
+        Lifecycle.Event.ON_RESUME -> if (!isRendererGone) onResume()
+        else -> Unit
     }
 }
 
@@ -118,11 +130,13 @@ internal fun BrowserContent(
     toolbar: @Composable () -> Unit = {},
     warningActions: SecurityWarningActions? = null,
     isWarningOptionsOpen: Boolean = false,
+    /** Fondu de la barre d'outils et de la progression, masquées ensemble ([rememberHudAlpha]). */
+    hudAlpha: State<Float> = remember { mutableFloatStateOf(1f) },
 ) {
     Box(modifier = modifier.fillMaxSize().background(OpenCtvColors.Surface)) {
         pageView()
         when (pageState) {
-            is PageState.Loading -> if (!pageState.isPageShown) LoadingContent(pageState.site)
+            is PageState.Loading -> if (pageState.isVeiled) LoadingContent(pageState.site)
             is PageState.Error -> {
                 val warning = pageState.warning
                 if (warning != null && warningActions != null) {
@@ -135,12 +149,14 @@ internal fun BrowserContent(
             is PageState.Loaded -> Unit
         }
         OverscanSafeArea {
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.hudFade(hudAlpha).fillMaxWidth()) {
                 toolbar()
                 if (pageState is PageState.Loading) {
                     LinearWavyProgressIndicator(
                         progress = { pageState.progress },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        // Vague immobile : animée, elle redessinerait l'écran à chaque image tant que la page charge.
+                        waveSpeed = 0.dp,
                     )
                 }
             }
@@ -166,7 +182,9 @@ private fun LoadingContent(site: String) {
 
 @Composable
 private fun ErrorContent(state: PageState.Error, onRetry: () -> Unit, onHome: () -> Unit, retryFocus: FocusRequester) {
-    LaunchedEffect(Unit) { retryFocus.requestFocus() }
+    // Sans « Réessayer », c'est « Accueil » qui porte le focus de l'écran.
+    val isRetryShown = state.cause.isRetryUseful
+    LaunchedEffect(isRetryShown) { retryFocus.requestFocus() }
 
     Box(Modifier.fillMaxSize().background(OpenCtvColors.Surface), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(48.dp)) {
@@ -198,10 +216,16 @@ private fun ErrorContent(state: PageState.Error, onRetry: () -> Unit, onHome: ()
             )
             Spacer(Modifier.height(32.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                OpenCtvButton(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) {
-                    Text(stringResource(R.string.browser_error_retry))
+                if (isRetryShown) {
+                    OpenCtvButton(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) {
+                        Text(stringResource(R.string.browser_error_retry))
+                    }
                 }
-                OpenCtvButton(onClick = onHome, style = OpenCtvButtonStyle.Tonal) {
+                OpenCtvButton(
+                    onClick = onHome,
+                    modifier = if (isRetryShown) Modifier else Modifier.focusRequester(retryFocus),
+                    style = if (isRetryShown) OpenCtvButtonStyle.Tonal else OpenCtvButtonStyle.Filled,
+                ) {
                     Text(stringResource(R.string.browser_error_home))
                 }
             }
@@ -209,10 +233,17 @@ private fun ErrorContent(state: PageState.Error, onRetry: () -> Unit, onHome: ()
     }
 }
 
-/** « Impossible d'atteindre » serait faux pour une page qui s'est arrêtée alors qu'elle était affichée. */
+/** Réessayer un fichier ou un lien vers une autre application donnerait toujours le même refus. */
+private val LoadErrorCause.isRetryUseful: Boolean
+    get() = this != LoadErrorCause.FileNotSupported && this != LoadErrorCause.LinkNotSupported
+
+/** « Impossible d'atteindre » serait faux pour une page arrêtée alors qu'elle était affichée, un fichier, ou un mot de passe non donné. */
 @Composable
 private fun errorTitle(state: PageState.Error): String = when (state.cause) {
     LoadErrorCause.RendererGone -> stringResource(R.string.browser_error_stopped_title)
+    LoadErrorCause.FileNotSupported -> stringResource(R.string.browser_error_file_title)
+    LoadErrorCause.LinkNotSupported -> stringResource(R.string.browser_error_link_title)
+    LoadErrorCause.PasswordRequired -> stringResource(R.string.browser_error_password_title)
     else -> stringResource(R.string.browser_error_title, state.site)
 }
 
@@ -221,6 +252,9 @@ private fun errorMessageRes(cause: LoadErrorCause): Int = when (cause) {
     LoadErrorCause.InvalidCertificate -> R.string.browser_error_certificate
     LoadErrorCause.Unknown -> R.string.browser_error_unknown
     LoadErrorCause.RendererGone -> R.string.browser_error_stopped
+    LoadErrorCause.FileNotSupported -> R.string.browser_error_file
+    LoadErrorCause.LinkNotSupported -> R.string.browser_error_link
+    LoadErrorCause.PasswordRequired -> R.string.browser_error_password
 }
 
 @Preview(device = Devices.TV_1080p)

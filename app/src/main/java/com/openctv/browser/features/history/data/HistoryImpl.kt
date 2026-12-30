@@ -3,14 +3,12 @@ package com.openctv.browser.features.history.data
 import com.openctv.browser.core.common.DispatcherProvider
 import com.openctv.browser.core.common.Resource
 import com.openctv.browser.core.history.PageVisitsContract
+import com.openctv.browser.core.storage.resourceOf
 import com.openctv.browser.features.history.domain.HistoryContract
 import com.openctv.browser.features.history.domain.HistoryEntry
 import com.openctv.browser.features.history.domain.HistoryPolicy
 import java.time.Clock
 import java.time.Instant
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -18,6 +16,8 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Historique Room : toutes les lectures et écritures sortent du thread principal. */
@@ -26,6 +26,12 @@ class HistoryImpl(
     private val dispatchers: DispatcherProvider,
     private val clock: Clock = Clock.systemUTC(),
 ) : HistoryContract, PageVisitsContract {
+
+    /**
+     * Visites écrites dans l'ordre où le navigateur les signale : pris avant de changer de thread, sinon un titre tardif
+     * pourrait dépasser l'adresse qu'il complète et l'ancien titre l'emporter.
+     */
+    private val visitsInOrder = Mutex()
 
     override fun getEntries(): Flow<Resource<List<HistoryEntry>>> {
         val entries = dao.observeAll()
@@ -36,7 +42,7 @@ class HistoryImpl(
             emit(Resource.Loading)
             // Les entrées trop anciennes partent à l'ouverture de l'écran, pas seulement à la prochaine visite.
             // Un élagage en échec n'empêche pas la lecture (l'erreur éventuelle de lecture vient du flux) ; l'annulation passe.
-            write { prune() }
+            write { dao.prune(Instant.now(clock)) }
             emitAll(entries)
         }
     }
@@ -44,39 +50,16 @@ class HistoryImpl(
     override suspend fun recordVisit(url: String, title: String): Resource<Unit> {
         if (!HistoryPolicy.isRecordable(url)) return Resource.Success(Unit)
         // Non annulable : quitter le navigateur juste après le chargement ne doit pas perdre la visite.
-        return write(NonCancellable) {
-            val latest = dao.latest()
-            val now = Instant.now(clock)
-            if (latest != null && HistoryPolicy.mergesWithLatest(latest.url, url)) {
-                dao.update(latest.copy(title = HistoryPolicy.titleOf(latest.title, title), visitedAt = now))
-            } else {
-                dao.insert(HistoryEntryEntity(url = url.trim(), title = title.trim(), visitedAt = now))
-            }
-            prune()
+        return withContext(NonCancellable) {
+            visitsInOrder.withLock { write { dao.recordVisit(url, title, Instant.now(clock)) } }
         }
     }
 
     override suspend fun remove(id: Long): Resource<Unit> = write { dao.delete(id) }
 
-    override suspend fun clear(): Resource<Unit> = write { dao.deleteAll() }
+    /** Après les visites déjà en attente : aucune ne revient dans l'historique une fois qu'il est effacé. */
+    override suspend fun clear(): Resource<Unit> = visitsInOrder.withLock { write { dao.deleteAll() } }
 
-    private suspend fun prune() {
-        dao.deleteOlderThan(HistoryPolicy.cutoff(Instant.now(clock)))
-        dao.keepLatest(HistoryPolicy.MAX_ENTRIES)
-    }
-
-    private suspend fun write(
-        context: CoroutineContext = EmptyCoroutineContext,
-        block: suspend () -> Unit,
-    ): Resource<Unit> =
-        withContext(dispatchers.io + context) {
-            try {
-                block()
-                Resource.Success(Unit)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Resource.Error(e.message)
-            }
-        }
+    private suspend fun write(block: suspend () -> Unit): Resource<Unit> =
+        withContext(dispatchers.io) { resourceOf(block) }
 }

@@ -25,13 +25,16 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** Raison pour laquelle la validation n'a pas abouti ; affichée sous la barre. */
+/** Raison pour laquelle la validation ou l'effacement n'a pas abouti ; affichée sous la barre. */
 enum class SearchProblem {
     /** Saisie refusée : pas une adresse de site (mode « ajouter un favori »), ou adresse illisible avec identifiants. */
     NotAnAddress,
 
     /** Mode « ajouter un favori » : le stockage a échoué. */
     SaveFailed,
+
+    /** Les recherches récentes n'ont pas pu être effacées : elles sont toujours sur la TV. */
+    ClearFailed,
 }
 
 data class SearchUiState(
@@ -115,7 +118,10 @@ class SearchViewModel(
     }
 
     fun onClearRecents() {
-        viewModelScope.launch { recents.clear() }
+        viewModelScope.launch {
+            val isFailure = recents.clear() is Resource.Error
+            problem.value = SearchProblem.ClearFailed.takeIf { isFailure }
+        }
     }
 
     private fun search(query: String): ResolvedInput.Search =

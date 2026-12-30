@@ -54,6 +54,9 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
 | bodyMedium | 14 / 20 (0.25) | Regular |
 | bodySmall | 12 / 16 (0.4) | Regular |
 
+Code : displaySmall, headlineMedium, headlineSmall et titleLarge ne servent qu'aux titres et monogrammes ; `OpenCtvTypography`
+les définit donc directement en Medium. Texte secondaire d'une ligne de liste (valeur, radio, case) : bodyMedium partout.
+
 ## Focus
 - Indicateur M3 : contour **3 dp `secondary`**, à l'extérieur de l'élément (offset 2 dp), forme qui suit
   celle de l'élément. Ne jamais le rogner (pas de clip sur les parents).
@@ -63,6 +66,9 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
   l'accueil) → `OpenCtvIconButton(isRingFromFocus = true)` : anneau `focusRing` lu sur le focus réel (la surface
   tv-material peut manquer l'événement de focus et ne pas se dessiner focalisée), sans anneau de surface ni
   agrandissement au focus (il recouvrirait l'écart de 2 dp). Ce bouton ne grossit donc pas, contrairement aux autres.
+- Champ de saisie d'un panneau (`DpadTextField` : page de démarrage, connexion) : anneau `secondary` comme un bouton.
+- Champ de saisie (Recherche) : son bord sert d'indicateur, 3 dp `primary` quand le champ lui-même a le focus, 1 dp
+  `outlineVariant` sinon (focus sur Retour, la croix ou une suggestion) : un seul élément paraît focalisé à la fois.
 - Tuile de favori focalisée : fond `primaryContainer`, textes `onPrimaryContainer`, monogramme qui se
   transforme en cercle `primary` (morph, spring default spatial), élévation légère.
 - Bouton / FAB focalisé : variante Focused M3 + indicateur.
@@ -79,7 +85,9 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
   clavier) **focalisée à l'ouverture**, section « Favoris » + badge du nombre, grille 4 colonnes de tuiles
   204 × 96 dp (fond `surfaceContainer`, monogramme 56 dp coloré en container primary/secondary/tertiary,
   nom titleMedium, domaine bodySmall `onSurfaceVariant`), tuile « Ajouter » en pointillés `outlineVariant`
-  avec FAB secondaryContainer, aide télécommande (D-pad / OK / Retour) en bas.
+  avec FAB secondaryContainer, aide télécommande (D-pad / OK / Retour) en bas. Nom = titre de la page, sur une ligne, coupé par une
+  ellipse. Le domaine laisse place à la page (« /@arte », « :8080 ») quand un autre favori a le même domaine, ou quand le nom est
+  déjà ce domaine ; trop long, il est coupé **au début**.
   États : **Focus favori** `6-3846`, **Empty** `6-3962` (illustration soft burst `tertiaryContainer`,
   « Aucun favori pour l'instant », Extended FAB `primary` « Ajouter un favori » focalisé).
 - **Réglages** `6-5651` : colonne gauche (bouton retour tonal, displaySmall « Réglages », texte « Tout reste
@@ -88,14 +96,17 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
   curseur | Bloqueur de pubs (switch) · Listes de filtres. Chaque item : icône, libellé + valeur, chevron.
 - **Réglages / Page de démarrage** `6-5821` : panneau latéral droit 380 dp (`surfaceContainerHigh`,
   Extra-large), radios : Écran d'accueil OpenCTV (Par défaut) · Reprendre la dernière page · Un site
-  précis (valeur) ; puces « Depuis vos favoris ».
+  précis (valeur) ; puces « Depuis vos favoris » (titre sur une ligne, ellipse).
 - **Navigation / Mode interface** `6-2872` : toolbar flottante **Vibrant** (`primaryContainer`, Full) en
   haut : Précédent, Suivant, Actualiser, champ d'adresse (`surfaceContainer`, Full, cadenas + domaine,
-  « OK pour modifier ») focalisé, Favori, Menu ; snackbar d'aide en bas.
+  « OK pour modifier ») focalisé, Favori, Menu ; snackbar d'aide en bas. Hôte trop long : coupé **au début**
+  (« …session.exemple.com »), jamais à la fin, qui est le domaine réel (hameçonnage) ; de même en tête du menu.
 - **Navigation / Mode curseur** `6-2899` : page seule + curseur + snackbar « Mode curseur : OK pour
   cliquer · Retour pour la page précédente » + puce « Maintenir Haut : barre d'adresse ».
 - **Navigation / Loading** `6-4421` : toolbar (Actualiser → Arrêter), barre de progression **ondulée**
-  sous la toolbar, LoadingIndicator M3 avec conteneur au centre + « Chargement de <site>… ».
+  (vague **immobile**, `waveSpeed = 0.dp` : animée, elle redessine l'écran à chaque image) sous la toolbar, LoadingIndicator
+  M3 avec conteneur au centre + « Chargement de <site>… ». Lien suivi depuis une page visible : toolbar et progression seules,
+  au-dessus de la page. Elles se masquent avec le reste de l'interface, même si la page ne finit jamais de charger.
 - **Navigation / Error** `6-4952` : illustration cookie 12, headlineMedium « Impossible d'atteindre
   <site> », texte, boutons « Réessayer » (filled, focalisé) et « Accueil » (tonal). Même écran quand le moteur de rendu
   s'arrête : « La page a cessé de fonctionner », « Elle est sans doute trop lourde pour la TV. Réessayez, ou revenez à l'accueil. »
@@ -119,9 +130,25 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
   d'une source unique, `core/designsystem/InsecurityMark`, partagée par la barre, l'illustration d'avertissement et
   Réglages › Exceptions de sécurité.
 - **Réglages / Exceptions de sécurité** `89-2013` : ligne « Exceptions de sécurité » (nombre) → panneau latéral
-  380 dp listant hôte, type (HTTP / certificat + empreinte abrégée) ; OK retire l'exception (le focus passe à la
+  380 dp listant hôte, type (HTTP / certificat + empreinte abrégée / « Vidéos protégées (DRM) autorisées », icône
+  `smart_display` dans la couleur de la ligne : pas un danger) ; OK retire l'exception (le focus passe à la
   ligne suivante, au bouton Fermer s'il n'en reste plus) ; icône de tête `no_encryption` `tertiary` (HTTP) ou
   `gpp_bad` `error` (certificat), icône de fin `delete` ; Retour : panneau → Réglages.
+- **Pop-up publicitaire refusé** : la page reste telle quelle, snackbar « Page publicitaire bloquée : <site> ». Un lien cliqué en
+  même temps s'ouvre quand même.
+- **Actualiser une page issue d'un formulaire** : la page reste telle quelle, snackbar « Page non actualisée : elle vient d'un
+  formulaire, qui serait envoyé une seconde fois. »
+- **Navigation / Question de la page** (hors Figma, même dialogue que « Historique / Confirmation ») : scrim 60 % + panneau
+  `surfaceContainerHigh` Extra-large 28, 480 dp, titre headlineSmall, texte bodyMedium. Hôte entier, coupé aux points.
+  - **Vidéo protégée** (centré) : « Autoriser la vidéo protégée ? », le site qui demande (et la page qui l'affiche, s'ils diffèrent),
+    la portée de chaque choix ; boutons empilés « Refuser » (filled, **focalisé**), « Autoriser cette fois » et « Toujours autoriser
+    sur cette TV » (tonal). Refus : snackbar « Vidéo protégée refusée pour <hôte>. Actualisez la page pour choisir de nouveau. »
+  - **Connexion** (calé en haut, le clavier couvre le bas) : « Connexion à <hôte> », explication, remplacée par « Nom d'utilisateur
+    ou mot de passe refusé par le site. » en `error` après un refus ; en HTTP, « le mot de passe part en clair » en `tertiary` ;
+    champs `surfaceContainerHighest` Medium « Nom d'utilisateur » (**focalisé**, ou le mot de passe si le nom est déjà connu) et
+    « Mot de passe » masqué, « OK pour saisir » quand ils sont vides ; « Annuler » (texte) et « Se connecter » (filled) à droite.
+    Annulé sans page où revenir, ou depuis une page qui menait d'elle-même à la page protégée : écran d'erreur « Cette page
+    demande un mot de passe », « Réessayer » focalisé.
 - **Navigation / Plein écran** `6-6283` : page seule (HUD masqué) — note `6-6294`.
 - **Menu navigateur** `94:2416` (remplace `6-3518`) : panneau latéral droit, scrim, groupes **Vibrant**
   (`tertiaryContainer`, Large 16) : [Bloqueur de pubs (switch, « 12 requêtes bloquées sur ce site »), Ajouter aux
@@ -133,7 +160,10 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
   4 + 64 (Bloqueur, deux lignes) + 2 + 64 (Favoris, deux lignes) + 2 + 48 (Zoom, valeur en fin de ligne) + 2 + 48
   (Navigation) + 4 = 238 ; 8 d'écart ; groupe 2 = 4 + 48 + 2 + 48 + 4 = 106 ; marge de colonne 8 (anneau de focus) ;
   aide 20 ⇒ 436 dp. Compteur du bloqueur raccourci pour tenir sur une ligne à côté de l'interrupteur : « 12 bloquées sur
-  ce site » (0 et 1 au singulier). Navigation : OK bascule le mode pour le site ouvert (mémorisé), le menu se ferme, snackbar
+  ce site » (0 et 1 au singulier). Bloqueur : OK le coupe ou le remet pour le site, le menu se ferme et la page se recharge,
+  snackbar « Bloqueur désactivé pour <site> » / « Bloqueur activé pour <site> », complétée par « · page actualisée » quand la page
+  est revenue, ou par « · page non actualisée, elle vient d'un formulaire ».
+  Navigation : OK bascule le mode pour le site ouvert (mémorisé), le menu se ferme, snackbar
   « Navigation par éléments pour <hôte> » / « Navigation au curseur pour <hôte> ».
 - **Menu / Moteur de recherche** `6-5331` : radios DuckDuckGo (Par défaut), Google, Bing, Qwant (Sans
   pistage), Ecosia, Brave Search (Sans pistage).
@@ -178,11 +208,13 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
   - **Réglages / Effacer les données** `95:3271` : panneau latéral 380 dp, titre « Effacer les données », sous-titre
     « Sur cette TV uniquement », cases (`check_box` / `check_box_outline_blank`, `primary`) cochées par défaut :
     Historique (« N pages »), Recherches récentes (« N recherches »), Cookies et données de sites (« Vous serez
-    déconnecté des sites »), Cache (« Images et fichiers temporaires ») ; note « Favoris, réglages, exceptions de
-    sécurité et zooms sont conservés. » ; bouton outline `error` « Effacer les données » (icône `delete_sweep`) ;
+    déconnecté des sites · vide aussi le cache »), Cache (« Images et fichiers temporaires ») ; note « Favoris, réglages et
+    choix par site sont conservés, avec le nom de ces sites : exceptions de sécurité, zoom, navigation par éléments,
+    bloqueur coupé. » ; bouton outline `error` « Effacer les données » (icône `delete_sweep`) ;
     aide « OK pour cocher · Retour pour revenir aux réglages ». Focus initial : première case.
-  - **Confirmation** `95:3593` : snackbar « Données de navigation effacées », focus rendu à la ligne des Réglages.
-- **Recherche / Saisie** `6-3725` : barre (retour, texte saisi, effacer) bord `primary`, liste de
+  - **Confirmation** `95:3593` : snackbar « Données de navigation effacées », focus rendu à la ligne des Réglages. Moteur trop
+    ancien pour effacer les service workers : le message dit ce qui reste.
+- **Recherche / Saisie** `6-3725` : barre (retour, texte saisi, effacer) bord `primary` quand le champ a le focus, liste de
   suggestions `surfaceContainer` (favori = étoile « Favori · ouvrir », recherche récente = horloge), clavier
   système en bas.
 - **Curseur** `6-6368` (états), `6-6503` (prototype), `6-6521` (motion) : soft burst 24 dp `primary`,

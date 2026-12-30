@@ -5,12 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.openctv.browser.core.common.Resource
 import com.openctv.browser.core.remote.RemoteAction
 import com.openctv.browser.core.navigation.Destination
+import com.openctv.browser.core.security.WebAddress.withoutCredentials
 import com.openctv.browser.features.bookmarks.domain.BookmarksContract
 import com.openctv.browser.features.home.domain.BackPressOutcome
 import com.openctv.browser.features.home.domain.DoubleBackPress
 import com.openctv.browser.features.home.domain.HomeFocus
 import com.openctv.browser.features.home.domain.HomeFavorite
-import com.openctv.browser.features.home.domain.toHomeFavorite
+import com.openctv.browser.features.home.domain.toHomeFavorites
 import com.openctv.browser.features.search.domain.SearchMode
 import com.openctv.browser.features.search.domain.SearchRequest
 import com.openctv.browser.features.settings.domain.SettingsContract
@@ -50,7 +51,7 @@ class HomeViewModel(
             when (resource) {
                 Resource.Loading -> Resource.Loading
                 is Resource.Error -> resource
-                is Resource.Success -> Resource.Success(resource.data.mapIndexed { i, b -> b.toHomeFavorite(i) })
+                is Resource.Success -> Resource.Success(resource.data.toHomeFavorites())
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), Resource.Loading)
@@ -73,6 +74,12 @@ class HomeViewModel(
     /** Avertissement « Appuyez encore sur Retour pour quitter » : visible tant qu'un second appui quitterait. */
     val isExitHintVisible: StateFlow<Boolean> = _isExitHintVisible.asStateFlow()
     private var hideExitHint: Job? = null
+
+    private val _isRemoveFailed = MutableStateFlow(false)
+
+    /** « Retirer des favoris » n'a pas pu être enregistré : le favori reste, un message bref le dit sans prendre le focus. */
+    val isRemoveFailed: StateFlow<Boolean> = _isRemoveFailed.asStateFlow()
+    private var hideRemoveFailure: Job? = null
 
     private val _events = Channel<HomeEvent>(Channel.BUFFERED)
     val events: Flow<HomeEvent> = _events.receiveAsFlow()
@@ -110,7 +117,7 @@ class HomeViewModel(
         isRestoringFocus = false
     }
 
-    fun onOpenFavorite(favorite: HomeFavorite) = navigate(Destination.Browser(favorite.url))
+    fun onOpenFavorite(favorite: HomeFavorite) = openPage(favorite.url)
 
     /** Appui long sur OK (ou Menu) sur une tuile : ouvre ses actions ; Retour ([onFavoriteMenuClosed]) les annule. */
     fun onFavoriteMenuRequested(favorite: HomeFavorite) {
@@ -139,7 +146,19 @@ class HomeViewModel(
         lastFocused = neighbourFocusOf(favorite)
         isRestoringFocus = true
         _favoriteMenu.value = null
-        viewModelScope.launch { bookmarks.remove(favorite.url) }
+        viewModelScope.launch {
+            val isFailure = bookmarks.remove(favorite.url) is Resource.Error
+            if (isFailure) showRemoveFailure()
+        }
+    }
+
+    private fun showRemoveFailure() {
+        _isRemoveFailed.value = true
+        hideRemoveFailure?.cancel()
+        hideRemoveFailure = viewModelScope.launch {
+            delay(REMOVE_FAILURE_MS)
+            _isRemoveFailed.value = false
+        }
     }
 
     private fun neighbourFocusOf(removed: HomeFavorite): HomeFocus {
@@ -191,8 +210,11 @@ class HomeViewModel(
     /** Adresse ou recherche validée depuis l'accueil : ouverte dans le navigateur. */
     fun onAddressChosen(url: String) {
         _searchInput.value = null
-        navigate(Destination.Browser(url))
+        openPage(url)
     }
+
+    /** Un ancien favori peut porter un mot de passe dans son adresse : le panneau de connexion le redemandera. */
+    private fun openPage(url: String) = navigate(Destination.Browser(withoutCredentials(url)))
 
     fun onBack() {
         when (doubleBackPress.onBackPressed()) {
@@ -229,5 +251,6 @@ class HomeViewModel(
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
+        const val REMOVE_FAILURE_MS = 4_000L
     }
 }

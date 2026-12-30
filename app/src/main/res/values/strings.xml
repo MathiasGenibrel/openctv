@@ -10,6 +10,7 @@
     <string name="home_empty_title">Aucun favori pour l\'instant</string>
     <string name="home_empty_add">Ajouter un favori</string>
     <string name="home_favorites_unavailable">Vos favoris n\'ont pas pu être chargés.</string>
+    <string name="home_remove_failed">Le favori n\'a pas pu être retiré.</string>
     <string name="home_exit_hint">Appuyez encore sur Retour pour quitter</string>
     <string name="home_hint_navigate">Naviguer</string>
     <string name="home_hint_select">Sélectionner</string>
@@ -24,6 +25,12 @@
     <string name="browser_error_unknown">La page n\'a pas pu être chargée.</string>
     <string name="browser_error_stopped_title">La page a cessé de fonctionner</string>
     <string name="browser_error_stopped">Elle est sans doute trop lourde pour la TV. Réessayez, ou revenez à l\'accueil.</string>
+    <string name="browser_error_file_title">Ce fichier ne peut pas être ouvert sur la TV</string>
+    <string name="browser_error_file">OpenCTV affiche des pages web et ne télécharge pas de fichiers (PDF, archives…).</string>
+    <string name="browser_error_link_title">Cette adresse ne peut pas être ouverte sur la TV</string>
+    <string name="browser_error_link">Elle mène à une autre application : OpenCTV n\'affiche que des pages web.</string>
+    <string name="browser_error_password_title">Cette page demande un mot de passe</string>
+    <string name="browser_error_password">Elle ne s\'affiche qu\'une fois connecté. Réessayez pour saisir le mot de passe, ou revenez à l\'accueil.</string>
     <string name="browser_error_retry">Réessayer</string>
     <string name="browser_error_home">Accueil</string>
     <string name="browser_toolbar_back">Page précédente</string>
@@ -39,7 +46,37 @@
     <string name="browser_cursor_hold_up_hint">Maintenir Haut : barre d\'adresse</string>
     <string name="browser_notice_bookmark_failed">Le favori n\'a pas pu être enregistré.</string>
     <string name="browser_notice_adblock_failed">Le réglage du bloqueur n\'a pas pu être enregistré.</string>
+    <!-- %1$s : site de la page -->
+    <string name="browser_notice_adblock_off">Bloqueur désactivé pour %1$s</string>
+    <string name="browser_notice_adblock_on">Bloqueur activé pour %1$s</string>
+    <!-- %1$s : l'un des deux textes ci-dessus -->
+    <string name="browser_notice_adblock_refreshed">%1$s · page actualisée</string>
+    <string name="browser_notice_adblock_form_kept">%1$s · page non actualisée, elle vient d\'un formulaire</string>
+    <string name="browser_notice_form_not_resent">Page non actualisée : elle vient d\'un formulaire, qui serait envoyé une seconde fois.</string>
+    <!-- %1$s : site de la publicité -->
+    <string name="browser_notice_ad_popup_refused">Page publicitaire bloquée : %1$s</string>
     <string name="browser_notice_setting_failed">Le réglage n\'a pas pu être enregistré.</string>
+    <string name="browser_notice_file_refused">Ce fichier ne peut pas être ouvert sur la TV : OpenCTV ne télécharge rien.</string>
+    <string name="browser_notice_link_refused">Ce lien ne peut pas être ouvert sur la TV.</string>
+    <string name="browser_notice_protected_media_refused">Vidéo protégée refusée pour %1$s. Actualisez la page pour choisir de nouveau.</string>
+    <!-- Questions de la page : vidéo protégée (DRM), mot de passe HTTP -->
+    <string name="page_question_media_title">Autoriser la vidéo protégée ?</string>
+    <string name="page_question_media_text">%1$s veut lire une vidéo protégée (DRM). Ce site recevra un identifiant lié à cette TV, qui lui permet de la reconnaître.</string>
+    <!-- %1$s : site qui demande (lecteur intégré), %2$s : site de la page -->
+    <string name="page_question_media_text_embedded">%1$s, un lecteur intégré à la page de %2$s, veut lire une vidéo protégée (DRM). Il recevra un identifiant lié à cette TV, qui lui permet de la reconnaître.</string>
+    <string name="page_question_media_scope">« Cette fois » vaut jusqu\'à la fermeture de l\'application. « Toujours » se retire dans Réglages › Exceptions de sécurité.</string>
+    <string name="page_question_media_refuse">Refuser</string>
+    <string name="page_question_media_allow_once">Autoriser cette fois</string>
+    <string name="page_question_media_allow_always">Toujours autoriser sur cette TV</string>
+    <string name="page_question_sign_in_title">Connexion à %1$s</string>
+    <string name="page_question_sign_in_text">Ce site demande un mot de passe. OpenCTV ne l\'enregistre pas : il sera oublié à la fermeture de l\'application.</string>
+    <string name="page_question_sign_in_clear">Page non chiffrée (HTTP) : le mot de passe part en clair, d\'autres personnes sur le réseau peuvent le lire.</string>
+    <string name="page_question_sign_in_rejected">Nom d\'utilisateur ou mot de passe refusé par le site.</string>
+    <string name="page_question_sign_in_user">Nom d\'utilisateur</string>
+    <string name="page_question_sign_in_password">Mot de passe</string>
+    <string name="page_question_sign_in_field_hint">OK pour saisir</string>
+    <string name="page_question_sign_in_submit">Se connecter</string>
+    <string name="page_question_sign_in_cancel">Annuler</string>
     <string name="browser_menu_title">Menu</string>
     <string name="browser_menu_ad_block">Bloqueur de pubs</string>
     <plurals name="browser_menu_ad_block_count">
@@ -93,6 +130,7 @@
     <string name="settings_back">Retour</string>
     <string name="settings_privacy_intro">Tout reste sur cette TV : aucun compte, aucune donnée envoyée.</string>
     <string name="settings_save_failed">Impossible d\'enregistrer ce réglage.</string>
+    <string name="settings_unreadable">Vos réglages n\'ont pas pu être lus : les valeurs par défaut s\'appliquent en attendant.</string>
     <string name="settings_start_page">Page de démarrage</string>
     <string name="settings_search_engine">Moteur de recherche</string>
     <string name="settings_hud_hide_delay">Masquer l\'interface</string>
@@ -136,6 +174,7 @@
     <string name="settings_page_zoom_default_title">Taille des sites web par défaut</string>
     <string name="settings_page_zoom_sites">Sites avec leur propre zoom · OK pour le retirer</string>
     <string name="settings_page_zoom_sites_none">Aucun site n\'a son propre zoom : choisissez-en un depuis le menu d\'une page.</string>
+    <string name="settings_page_zoom_sites_unreadable">Les zooms par site n\'ont pas pu être lus : le niveau par défaut s\'applique en attendant.</string>
     <string name="settings_page_zoom_site_chip">%1$s · %2$d %%</string>
     <!-- Avertissements de sécurité (page HTTP, certificat invalide) -->
     <string name="security_return_to_safety">Retour en sécurité</string>
@@ -175,10 +214,13 @@
         <item quantity="one">%d exception</item>
         <item quantity="other">%d exceptions</item>
     </plurals>
-    <string name="settings_security_exceptions_empty">Aucune exception mémorisée. Les sites HTTP et les certificats que vous acceptez « sur cette TV » apparaîtront ici.</string>
-    <string name="settings_security_exceptions_hint">OK sur une exception la retire : l\'avertissement reviendra.</string>
+    <string name="settings_security_exceptions_empty">Aucune exception mémorisée. Les sites HTTP, les certificats et les vidéos protégées que vous acceptez « sur cette TV » apparaîtront ici.</string>
+    <string name="settings_security_exceptions_unreadable_short">Lecture impossible</string>
+    <string name="settings_security_exceptions_unreadable">Les exceptions mémorisées n\'ont pas pu être lues : les avertissements et les questions reviennent en attendant.</string>
+    <string name="settings_security_exceptions_hint">OK sur une exception la retire : l\'avertissement ou la question reviendra.</string>
     <string name="settings_security_exception_http">Page HTTP autorisée</string>
     <string name="settings_security_exception_certificate">Certificat de confiance · %1$s</string>
+    <string name="settings_security_exception_protected_media">Vidéos protégées (DRM) autorisées</string>
     <string name="settings_security_exceptions_close">Fermer</string>
     <string name="settings_clear_data">Effacer les données de navigation</string>
     <string name="settings_clear_data_summary">Historique, recherches, cookies, cache</string>
@@ -187,7 +229,7 @@
     <string name="settings_clear_data_history">Historique</string>
     <string name="settings_clear_data_recent_searches">Recherches récentes</string>
     <string name="settings_clear_data_site_data">Cookies et données de sites</string>
-    <string name="settings_clear_data_site_data_hint">Vous serez déconnecté des sites</string>
+    <string name="settings_clear_data_site_data_hint">Vous serez déconnecté des sites · vide aussi le cache</string>
     <string name="settings_clear_data_cache">Cache</string>
     <string name="settings_clear_data_cache_hint">Images et fichiers temporaires</string>
     <plurals name="settings_clear_data_pages">
@@ -198,10 +240,11 @@
         <item quantity="one">%d recherche</item>
         <item quantity="other">%d recherches</item>
     </plurals>
-    <string name="settings_clear_data_note">Favoris, réglages, exceptions de sécurité et zooms sont conservés.</string>
+    <string name="settings_clear_data_note">Favoris, réglages et choix par site sont conservés, avec le nom de ces sites : exceptions de sécurité, zoom, navigation par éléments, bloqueur coupé.</string>
     <string name="settings_clear_data_action">Effacer les données</string>
     <string name="settings_clear_data_help">OK pour cocher · Retour pour revenir aux réglages</string>
     <string name="settings_clear_data_done">Données de navigation effacées</string>
+    <string name="settings_clear_data_partial">Données effacées, sauf les copies hors connexion de certains sites : mettez à jour Android System WebView.</string>
     <string name="settings_clear_data_failed">Impossible d\'effacer : %1$s</string>
     <string name="search_back">Retour</string>
     <string name="search_clear">Effacer la saisie</string>
@@ -212,4 +255,5 @@
     <string name="search_clear_recents">Effacer les recherches récentes</string>
     <string name="search_problem_not_an_address">Saisissez une adresse de site, par exemple arte.tv.</string>
     <string name="search_problem_save_failed">Impossible d\'enregistrer ce favori.</string>
+    <string name="search_problem_clear_failed">Impossible d\'effacer les recherches récentes.</string>
 </resources>

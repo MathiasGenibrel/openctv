@@ -2,12 +2,13 @@ package com.openctv.browser.features.bookmarks.data
 
 import com.openctv.browser.core.common.DispatcherProvider
 import com.openctv.browser.core.common.Resource
+import com.openctv.browser.core.security.WebAddress
+import com.openctv.browser.core.storage.resourceOf
 import com.openctv.browser.features.bookmarks.domain.Bookmark
 import com.openctv.browser.features.bookmarks.domain.BookmarksContract
 import com.openctv.browser.features.bookmarks.domain.BookmarkUrl
 import java.time.Clock
 import java.time.Instant
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.catch
@@ -31,15 +32,14 @@ class BookmarksImpl(
     override suspend fun add(url: String, title: String): Resource<Unit> = write {
         val isAlreadyBookmarked = dao.getAll().ofSite(url).isNotEmpty()
         if (!isAlreadyBookmarked) {
-            val normalized = BookmarkUrl.normalize(url)
-            dao.insert(BookmarkEntity(normalized, title.ifBlank { normalized }, Instant.now(clock)))
+            val address = WebAddress.withoutCredentials(url.trim())
+            dao.insert(BookmarkEntity(address, title.ifBlank { address }, Instant.now(clock)))
         }
     }
 
     override suspend fun remove(url: String): Resource<Unit> = write {
         // Toutes les écritures d'un même site (www., http/https) partent ensemble : plus de favori fantôme.
-        val stored = dao.getAll().ofSite(url).map { it.url }
-        (stored + BookmarkUrl.normalize(url)).distinct().forEach { dao.delete(it) }
+        dao.getAll().ofSite(url).forEach { dao.delete(it.url) }
     }
 
     /**
@@ -55,16 +55,7 @@ class BookmarksImpl(
     private fun List<BookmarkEntity>.distinctSites(): List<BookmarkEntity> = distinctBy { BookmarkUrl.key(it.url) }
 
     private suspend fun write(block: suspend () -> Unit): Resource<Unit> =
-        withContext(dispatchers.io) {
-            try {
-                block()
-                Resource.Success(Unit)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Resource.Error(e.message)
-            }
-        }
+        withContext(dispatchers.io) { resourceOf(block) }
 
     private fun <S, T> Flow<S>.asResource(transform: (S) -> T): Flow<Resource<T>> =
         map<S, Resource<T>> { Resource.Success(transform(it)) }

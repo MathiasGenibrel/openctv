@@ -257,4 +257,18 @@ class SearchViewModelTest {
 
         assertThat(viewModel.query.value).isEqualTo("https://arte.tv/fr")
     }
+
+    @Test
+    fun `Given a full storage When the user clears the recent searches Then the screen says they are still there`() = runTest {
+        coEvery { recents.clear() } returns Resource.Error("disque plein")
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            viewModel.onClearRecents()
+
+            val state = expectMostRecentItem()
+            assertThat(state.problem).isEqualTo(SearchProblem.ClearFailed)
+            assertThat(state.canClearRecents).isTrue()
+        }
+    }
 }

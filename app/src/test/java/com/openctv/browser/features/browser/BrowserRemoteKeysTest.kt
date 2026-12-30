@@ -11,8 +11,8 @@ import com.openctv.browser.core.webview.MediaCommand
 import com.openctv.browser.core.webview.SecurityWarning
 import com.openctv.browser.core.webview.WebLoadError
 import com.openctv.browser.core.webview.ScrollDirection
+import com.openctv.browser.features.browser.domain.BrowserCommand
 import com.openctv.browser.features.browser.domain.PadKey
-import com.openctv.browser.features.browser.ui.BrowserCommand
 import com.openctv.browser.features.browser.ui.BrowserViewModel
 import com.openctv.browser.features.browser.ui.FullscreenKeys
 import com.openctv.browser.features.browser.ui.PageKeyHandler
@@ -280,7 +280,7 @@ class BrowserRemoteKeysTest {
             skipItems(1)
             viewModel.onRemoteAction(RemoteAction.OpenFavorite(2), isRepeat = false)
 
-            assertThat(awaitItem()).isEqualTo(BrowserCommand.Load("https://two.example"))
+            assertThat(awaitItem()).isEqualTo(BrowserCommand.Load("https://two.example/"))
             assertThat(viewModel.layers.value.isInterfaceMode).isFalse()
         }
     }

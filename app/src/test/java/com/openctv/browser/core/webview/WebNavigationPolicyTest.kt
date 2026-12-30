@@ -148,6 +148,23 @@ class WebNavigationPolicyTest {
     }
 
     @Test
+    fun `Given a player embedded as blob or data When its frame opens Then it is shown, but never as the page itself`() {
+        val embedded = listOf("blob:https://arte.tv/1b2c", "data:text/html,<video></video>", "BLOB:https://arte.tv/1b2c")
+
+        embedded.forEach { url ->
+            assertThat(WebNavigationPolicy.navigationOf(url, isMainFrame = false) { false }).isEqualTo(NavigationDecision.Allow)
+            assertThat(WebNavigationPolicy.navigationOf(url, isMainFrame = true) { true }).isEqualTo(NavigationDecision.Refuse)
+        }
+    }
+
+    @Test
+    fun `Given a frame of the page When it opens another app or a local file Then it is refused`() {
+        listOf("intent://x", "market://details?id=com.example", "file:///sdcard/x.html", "content://x/y").forEach { url ->
+            assertThat(WebNavigationPolicy.navigationOf(url, isMainFrame = false) { true }).isEqualTo(NavigationDecision.Refuse)
+        }
+    }
+
+    @Test
     fun `Given an http address whose host cannot be read When it navigates Then it warns and nothing can allow it`() {
         val decision = WebNavigationPolicy.navigationOf("http://exa%6Dple.com/", isMainFrame = true) { true }
 
@@ -190,13 +207,21 @@ class WebNavigationPolicyTest {
     }
 
     @Test
-    fun `Given a page asking for camera microphone or location When permissions are requested Then none is granted`() {
-        val resources = listOf(
+    fun `Given a page asking for permissions When they are requested Then only a protected video alone can be put to the user`() {
+        val protectedMedia = "android.webkit.resource.PROTECTED_MEDIA_ID"
+        val refused = listOf(
             "android.webkit.resource.VIDEO_CAPTURE",
             "android.webkit.resource.AUDIO_CAPTURE",
-            "android.webkit.resource.PROTECTED_MEDIA_ID",
+            "android.webkit.resource.MIDI_SYSEX",
+            "android.webkit.resource.UNKNOWN",
         )
-        resources.forEach { assertThat(PagePermissionPolicy.shouldGrant(it)).isFalse() }
+
+        assertThat(PagePermissionPolicy.canAskUser(listOf(protectedMedia))).isTrue()
+        assertThat(PagePermissionPolicy.canAskUser(emptyList())).isFalse()
+        refused.forEach { resource ->
+            assertThat(PagePermissionPolicy.canAskUser(listOf(resource))).isFalse()
+            assertThat(PagePermissionPolicy.canAskUser(listOf(protectedMedia, resource))).isFalse()
+        }
     }
 
     @Test

@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
  * Préférences d'OpenCTV, persistées localement (aucune donnée ne quitte la TV).
  *
  * Exposé dans `domain/` pour les autres features (saisie, curseur, HUD, menu, bloqueur) :
- * [settings] émet `Loading` jusqu'à la première lecture, puis `Success` à chaque changement.
+ * [settings] émet `Loading` jusqu'à la première lecture, puis `Success` à chaque changement ; `Error` tant que le
+ * stockage est illisible (la lecture est retentée).
  * Les écritures renvoient `Resource.Error` si le stockage échoue (la valeur courante reste inchangée).
  */
 interface SettingsContract {
@@ -19,6 +20,9 @@ interface SettingsContract {
      * suspension, sûre depuis n'importe quel thread — utilisable dans `shouldInterceptRequest`.
      */
     val current: Settings get() = settings.value.orDefaults()
+
+    /** Zoom des pages sans zoom propre, seul : à jour dès que [settings] l'est, il suit les Réglages. */
+    val pageZoom: StateFlow<PageZoom>
 
     /** URL à ouvrir au lancement, `null` = accueil (y compris si le stockage est illisible). Attend la lecture. */
     suspend fun launchUrl(): String?

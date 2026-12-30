@@ -27,7 +27,7 @@ class FilterListParserTest {
     @Test
     fun `Given invalid or unsupported lines When parsed Then they are ignored without failing`() {
         val list = listOf(
-            "||", "||^", "||bad domain^", "||a..b^", "||*.example.com^", "|http://x.com|",
+            "||", "||^", "||bad domain^", "||a..b^", "||.a.com^", "||a.com.^", "@@||^", "||\$third-party", "||*.example.com^", "|http://x.com|",
             "/regex/", "||example.com/path/ad.js", "||example.com^\$script", "||example.com^\$domain=",
             "@@", "\$", "||ok.example.com^",
         ).joinToString("\n")
@@ -49,6 +49,16 @@ class FilterListParserTest {
     }
 
     @Test
+    fun `Given an exception with options When parsed Then its domain and its options are both kept`() {
+        val rule = FilterListParser.parseLine(" @@||CDN.example.com^\$~third-party,important ")!!
+
+        assertThat(rule.domain).isEqualTo("cdn.example.com")
+        assertThat(rule.isException).isTrue()
+        assertThat(rule.firstPartyOnly).isTrue()
+        assertThat(rule.includePageDomains).isEmpty()
+    }
+
+    @Test
     fun `Given several rules on the same domain When parsed Then all of them are kept in the list order`() {
         val list = "||ads.example.com^\$domain=a.com\n||other.example.com^\n||ads.example.com^\$third-party\n@@||ads.example.com^\$domain=b.com"
 
@@ -61,5 +71,33 @@ class FilterListParserTest {
     @Test
     fun `Given an empty content When parsed Then the filters are empty`() {
         assertThat(FilterListParser.parse("").isEmpty).isTrue()
+    }
+
+    @Test
+    fun `Given popup rules When parsed Then they are kept apart from the request rules`() {
+        val list = """
+            ||ads.example.com^
+            ||popads.example^${'$'}popup
+            ||popads3p.example^${'$'}popup,third-party
+            ||popdoc.example^${'$'}document,popup
+            @@||login.example^${'$'}popup
+        """.trimIndent()
+
+        val filters = FilterListParser.parse(list)
+
+        assertThat(filters.size).isEqualTo(1)
+        assertThat(filters.rulesFor("popads.example")).isNull()
+        assertThat(filters.popupRulesFor("ads.example.com")).isNull()
+        assertThat(filters.popupRulesFor("popads.example")!!.single().isException).isFalse()
+        assertThat(filters.popupRulesFor("popads3p.example")!!.single().thirdPartyOnly).isTrue()
+        assertThat(filters.popupRulesFor("popdoc.example")).isNotNull()
+        assertThat(filters.popupRulesFor("login.example")!!.single().isException).isTrue()
+    }
+
+    @Test
+    fun `Given rules that aim at any page or at a path When parsed Then they are ignored`() {
+        val list = "||site.example^\$document\n||shop.example/go/\$popup\n||site.example^\$popup,script"
+
+        assertThat(FilterListParser.parse(list).isEmpty).isTrue()
     }
 }

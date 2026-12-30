@@ -121,6 +121,7 @@ class InputResolverTest {
             "http://admin:motdepasse@", "http://admin:mot de passe@192.168.1.1/", "http://admin:a/b@192.168.1.1/",
             "https://admin:secret@exemple.com:99999/", "http://admin:secret@[fd00::zz]/", "ftp://admin:secret@nas.local/",
             "admin:secret@nas", "admin:secret@192.168.1.999",
+            "admin:pa#ss@192.168.1.1", "admin:a/b@nas.local", "admin:a?b@nas.local", "admin:12/3@nas.local",
         ).forEach { assertThat(resolve(it)).isEqualTo(ResolvedInput.Invalid) }
     }
 
@@ -128,7 +129,8 @@ class InputResolverTest {
     fun `Given an email or a sentence with an at sign When validated Then it stays a search`() {
         listOf(
             "nom@exemple.com", "contact nom@exemple.com", "rendez-vous : nom@exemple.com", "@arte", "from:@arte", "qui est @arte ?",
-            "https://youtube.com/@arte en direct",
+            "https://youtube.com/@arte en direct", "mailto:nom@exemple.com", "and/or@arte",
+            "site:youtube.com/@arte", "Site:tiktok.com/@arte",
         ).forEach { assertThat(resolve(it)).isInstanceOf(ResolvedInput.Search::class.java) }
     }
 
@@ -163,5 +165,12 @@ class InputResolverTest {
         val result = resolve("café & thé", SearchEngine.Qwant)
 
         assertThat((result as ResolvedInput.Search).url).isEqualTo("https://www.qwant.com/?q=caf%C3%A9+%26+th%C3%A9")
+    }
+
+    @Test
+    fun `Given a full host name with its trailing dot When validated Then it is opened, never sent to the search engine`() {
+        assertThat(resolve("gitlab.tools.internal.")).isEqualTo(ResolvedInput.Url("http://gitlab.tools.internal."))
+        assertThat(resolve("http://gitlab.tools.internal./a")).isEqualTo(ResolvedInput.Url("http://gitlab.tools.internal./a"))
+        listOf("arte.", "a.com..", ".").forEach { assertThat(resolve(it)).isInstanceOf(ResolvedInput.Search::class.java) }
     }
 }

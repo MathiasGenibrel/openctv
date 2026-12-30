@@ -1,5 +1,6 @@
 package com.openctv.browser.core.webview
 
+import android.webkit.PermissionRequest
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import com.openctv.browser.core.security.SiteException
 import com.openctv.browser.core.security.SiteHost
@@ -7,6 +8,7 @@ import com.openctv.browser.core.security.SiteHost
 /** Règles de sécurité de navigation, pures (sans Android) pour être testées en JUnit. */
 object WebNavigationPolicy {
     private val AllowedPrefixes = listOf("http://", "https://")
+    private val InPagePrefixes = listOf("blob:", "data:")
 
     /** Seuls `http` et `https` sont chargés : `intent:`, `market:`, `file:`, `javascript:`… sont refusés. */
     fun isUrlAllowed(url: String?): Boolean {
@@ -18,8 +20,13 @@ object WebNavigationPolicy {
      * Sort d'une navigation. Une page principale en HTTP n'est affichée que si son hôte fait l'objet d'une exception
      * ([isHttpAllowed]) ; sinon un avertissement la remplace. Les sous-ressources et cadres HTTP ne sont pas
      * concernés (le contenu mixte reste bloqué sur les pages HTTPS par la fabrique de la WebView).
+     *
+     * Un cadre peut aussi afficher un contenu `blob:` ou `data:`, fabriqué par la page elle-même (lecteur, aperçu) : il ne
+     * lance aucune application et n'a pas plus de droits que la page. Jamais la page principale.
      */
     fun navigationOf(url: String?, isMainFrame: Boolean, isHttpAllowed: (String) -> Boolean): NavigationDecision {
+        val isInPageFrame = !isMainFrame && isInPageContent(url)
+        if (isInPageFrame) return NavigationDecision.Allow
         if (!isUrlAllowed(url)) return NavigationDecision.Refuse
         val isInsecureMainFrame = isMainFrame && url.orEmpty().trim().startsWith("http://", ignoreCase = true)
         if (!isInsecureMainFrame) return NavigationDecision.Allow
@@ -27,6 +34,9 @@ object WebNavigationPolicy {
         val isAllowed = host != null && isHttpAllowed(host)
         return if (isAllowed) NavigationDecision.Allow else NavigationDecision.WarnHttp(host)
     }
+
+    private fun isInPageContent(url: String?): Boolean =
+        InPagePrefixes.any { url.orEmpty().trim().startsWith(it, ignoreCase = true) }
 
     /** [navigationOf] avec les exceptions HTTP accordées par l'utilisateur (session ou mémorisées). */
     fun navigationOf(url: String?, isMainFrame: Boolean, exceptions: SecurityExceptionsContract): NavigationDecision =
@@ -103,10 +113,15 @@ class MainFrameTracker {
     fun isMainFrameError(errorUrl: String?): Boolean = SslErrorPolicy.isMainFrameError(errorUrl, requestedUrl)
 }
 
-/** Permissions demandées par les pages (caméra, micro, localisation…) : toujours refusées. */
+/** Permissions demandées par les pages : caméra, micro, MIDI et tout ce qu'on ne connaît pas sont toujours refusés. */
 object PagePermissionPolicy {
-    @Suppress("UNUSED_PARAMETER")
-    fun shouldGrant(resource: String): Boolean = false
+    /**
+     * Seule permission accordable, et seulement après la question posée à l'utilisateur : la vidéo protégée (DRM), demandée
+     * seule. Android ne sait pas accorder une partie d'une demande (`PermissionRequest.grant`) : demandée avec la caméra ou
+     * le micro, elle est refusée avec eux, sans question dont la réponse ne changerait rien.
+     */
+    fun canAskUser(resources: List<String>): Boolean =
+        resources.isNotEmpty() && resources.all { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }
 }
 
 /** Cause d'un échec de la page principale. */
@@ -115,6 +130,24 @@ enum class LoadErrorCause {
 
     /** La page s'est arrêtée : son moteur de rendu a planté, ou Android l'a tué faute de RAM. */
     RendererGone,
+
+    /** L'adresse mène à un fichier (PDF, archive…) et non à une page. */
+    FileNotSupported,
+
+    /** L'adresse mène à une autre application (`intent:`, `mailto:`…). */
+    LinkNotSupported,
+
+    /** La page demande un mot de passe HTTP que l'utilisateur n'a pas donné. */
+    PasswordRequired,
+}
+
+/**
+ * Ce que le moteur ne peut pas afficher et qui ne quitte donc pas la page : rien n'est téléchargé (hors MVP), aucune autre
+ * application n'est lancée. [errorCause] : cause affichée quand il n'y a aucune page à laquelle revenir.
+ */
+enum class RefusedContent(val errorCause: LoadErrorCause) {
+    File(LoadErrorCause.FileNotSupported),
+    Link(LoadErrorCause.LinkNotSupported),
 }
 
 /** [warning] : avertissement de sécurité que l'utilisateur peut choisir de contourner (HTTP, certificat invalide). */

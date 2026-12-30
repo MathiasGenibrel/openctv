@@ -5,8 +5,8 @@ import com.google.common.truth.Truth.assertThat
 import com.openctv.browser.core.webview.LoadErrorCause
 import com.openctv.browser.core.webview.SecurityWarning
 import com.openctv.browser.core.webview.WebLoadError
+import com.openctv.browser.features.browser.domain.BrowserCommand
 import com.openctv.browser.features.browser.domain.PageState
-import com.openctv.browser.features.browser.ui.BrowserCommand
 import com.openctv.browser.features.browser.ui.BrowserViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -181,6 +181,21 @@ class BrowserRendererGoneTest {
         viewModel.assertOnlyCommand(BrowserCommand.Close)
     }
 
+    @Test
+    fun `Given a link waiting for its server When the renderer dies Then the error is about the page that was on screen`() = runTest {
+        val viewModel = shownPage()
+        viewModel.onNavigationRequested("https://slow.example/")
+        viewModel.onProgressChanged(10)
+
+        viewModel.onRendererGone()
+        viewModel.onWebViewReady()
+        viewModel.onBack(canGoBack = false)
+
+        assertThat(viewModel.pageState.value).isEqualTo(stopped)
+        assertThat(viewModel.pageUrl.value).isEqualTo(url)
+        viewModel.assertOnlyCommand(BrowserCommand.Close)
+    }
+
     // --- En arrière-plan
 
     @Test
@@ -285,6 +300,19 @@ class BrowserRendererGoneTest {
         viewModel.onWebViewReady()
 
         viewModel.returnToSafety(canGoBack = false)
+
+        assertThat(viewModel.pageState.value).isEqualTo(PageState.Loading("arte.tv", 0f))
+        viewModel.assertOnlyCommand(BrowserCommand.Load(url))
+    }
+
+    @Test
+    fun `Given a warning opened from a link When the activity is recreated and the user presses Back Then the page with the link is loaded again`() = runTest {
+        val viewModel = shownPage()
+        viewModel.onLoadError(WebLoadError(httpUrl, LoadErrorCause.Unknown, warning))
+
+        viewModel.onWebViewReady()
+        assertThat((viewModel.pageState.value as PageState.Error).warning).isEqualTo(warning)
+        viewModel.onBack(canGoBack = false)
 
         assertThat(viewModel.pageState.value).isEqualTo(PageState.Loading("arte.tv", 0f))
         viewModel.assertOnlyCommand(BrowserCommand.Load(url))

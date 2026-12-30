@@ -33,4 +33,8 @@ class FakeSecurityExceptions(vararg allowed: SiteException) : SecurityExceptions
         _persisted.value = Resource.Success((_persisted.value as Resource.Success).data - exception)
         return Resource.Success(Unit)
     }
+
+    override fun clearSession() {
+        allowed.retainAll((_persisted.value as Resource.Success).data.toSet())
+    }
 }

@@ -5,6 +5,7 @@ import com.openctv.browser.core.webview.LoadErrorCause
 import com.openctv.browser.features.browser.domain.BackAction
 import com.openctv.browser.features.browser.domain.BrowserLayers
 import com.openctv.browser.features.browser.domain.BrowserMode
+import com.openctv.browser.features.browser.domain.PageQuestion
 import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.browser.domain.PageUnderError
 import com.openctv.browser.features.browser.domain.backAction
@@ -31,6 +32,38 @@ class BrowserLayersTest {
             assertThat(layers.backAction(canGoBack = true)).isEqualTo(expected)
         }
         assertThat(BrowserLayers().backAction(canGoBack = false)).isEqualTo(BackAction.LeaveBrowser)
+    }
+
+    private val question = PageQuestion.SignIn("nas.maison", realm = "", isForPage = true, isInClear = false)
+
+    @Test
+    fun `Given a question of the page When the menu, the address input, the history or a video is above it Then it waits and Back closes them first`() {
+        val asked = BrowserLayers(mode = BrowserMode.Interface, pageQuestion = question)
+        val above = mapOf(
+            asked.copy(isMenuOpen = true) to BackAction.CloseMenu,
+            asked.copy(addressInput = input) to BackAction.CloseAddressInput,
+            asked.copy(isHistoryOpen = true) to BackAction.CloseHistory,
+            asked.copy(isFullscreen = true) to BackAction.ExitFullscreen,
+        )
+
+        above.forEach { (layers, expected) ->
+            assertThat(layers.isPageQuestionShown).isFalse()
+            assertThat(layers.backAction(canGoBack = true)).isEqualTo(expected)
+        }
+        assertThat(asked.isPageQuestionShown).isTrue()
+        assertThat(asked.backAction(canGoBack = true, isLoadingCancelable = true)).isEqualTo(BackAction.RefusePageQuestion)
+    }
+
+    @Test
+    fun `Given a question of the page When it shows Then it takes every key from the page without hiding it`() {
+        val layers = BrowserLayers(pageQuestion = question)
+        val hud = browserHudOf(layers, PageState.Loaded("nas.maison"), isCursorHelpRequested = true, isIdle = true)
+
+        assertThat(layers.isOverlayOpen).isTrue()
+        assertThat(layers.isBackHandledByBrowser).isTrue()
+        assertThat(layers.isPageCovered).isFalse()
+        assertThat(hud.isCursorVisible).isFalse()
+        assertThat(hud.isRevealKeySwallowed).isFalse()
     }
 
     @Test
@@ -106,10 +139,30 @@ class BrowserLayersTest {
 
     @Test
     fun `Given a video in fullscreen over every other layer When Back is pressed Then only the fullscreen exits`() {
-        val layers = everythingOpen.copy(isFullscreen = true)
+        val layers = everythingOpen.copy(isFullscreen = true, isHistoryOpen = true)
 
         assertThat(layers.backAction(canGoBack = true)).isEqualTo(BackAction.ExitFullscreen)
         assertThat(layers.backAction(canGoBack = false)).isEqualTo(BackAction.ExitFullscreen)
+    }
+
+    @Test
+    fun `Given the history or the address input open When a video goes fullscreen over it Then Back is handled by the browser and never leaves the app`() {
+        val overlays = listOf(BrowserLayers(isHistoryOpen = true), BrowserLayers(addressInput = input))
+
+        overlays.forEach { overlay ->
+            assertThat(overlay.isBackHandledByBrowser).isFalse()
+            assertThat(overlay.copy(isFullscreen = true).isBackHandledByBrowser).isTrue()
+        }
+        assertThat(BrowserLayers().isBackHandledByBrowser).isTrue()
+    }
+
+    @Test
+    fun `Given a navigation waiting over a page When Back is pressed Then the layers above close first and the load is cancelled before the history`() {
+        val interfaceMode = BrowserLayers(mode = BrowserMode.Interface)
+
+        assertThat(interfaceMode.backAction(canGoBack = true, isLoadingCancelable = true)).isEqualTo(BackAction.ExitInterface)
+        assertThat(BrowserLayers().backAction(canGoBack = true, isLoadingCancelable = true)).isEqualTo(BackAction.CancelLoading)
+        assertThat(BrowserLayers().backAction(canGoBack = false, isLoadingCancelable = true)).isEqualTo(BackAction.CancelLoading)
     }
 
     @Test
@@ -140,7 +193,7 @@ class BrowserLayersTest {
     }
 
     @Test
-    fun `Given the interface mode or an overlay or an error or a fullscreen video Then the cursor is hidden`() {
+    fun `Given the interface mode or an overlay or an error or a fullscreen video When the page is shown Then the cursor is hidden`() {
         val loaded = PageState.Loaded("arte.tv")
         val hidden = listOf(
             browserHudOf(BrowserLayers(mode = BrowserMode.Interface), loaded, true),

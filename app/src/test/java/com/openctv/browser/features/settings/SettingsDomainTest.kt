@@ -119,4 +119,25 @@ class SettingsDomainTest {
         assertThat(StartPage.fromInput("internal.evil.com"))
             .isEqualTo(StartPage.Site("https://internal.evil.com"))
     }
+
+    @Test
+    fun `Given an address the address bar would open When it is typed as start page Then it is accepted the same way`() {
+        assertThat(StartPage.fromInput("école.fr")).isEqualTo(StartPage.Site("https://école.fr"))
+        assertThat(StartPage.fromInput("[fd00::1]:8080")).isEqualTo(StartPage.Site("http://[fd00::1]:8080"))
+        assertThat(StartPage.fromInput("http://intranet/")).isEqualTo(StartPage.Site("http://intranet/"))
+    }
+
+    @Test
+    fun `Given a word the address bar would search When it is typed as start page Then it is refused instead of failing at each launch`() {
+        assertThat(StartPage.fromInput("youtube")).isNull()
+        assertThat(StartPage.fromInput("nom@exemple.com")).isNull()
+        assertThat(StartPage.fromInput("arte.tv:99999")).isNull()
+    }
+
+    @Test
+    fun `Given an address with credentials When it is typed as start page Then the password is never stored`() {
+        assertThat(StartPage.fromInput("http://admin:motdepasse@192.168.1.1/")).isEqualTo(StartPage.Site("http://192.168.1.1/"))
+        assertThat(StartPage.fromInput("admin:motdepasse@nas.local")).isEqualTo(StartPage.Site("http://nas.local"))
+        assertThat(StartPage.fromInput("http://admin:a/b@192.168.1.1/")).isNull()
+    }
 }

@@ -2,6 +2,8 @@ package com.openctv.browser.features.settings
 
 import com.google.common.truth.Truth.assertThat
 import com.openctv.browser.core.common.TestDispatcherProvider
+import com.openctv.browser.core.webview.SiteDataErasure
+import com.openctv.browser.features.history.FakeHistory
 import com.openctv.browser.features.settings.domain.ClearBrowsingData
 import com.openctv.browser.features.settings.domain.ClearDataCounts
 import com.openctv.browser.features.settings.domain.ClearDataSelection
@@ -84,6 +86,23 @@ class ClearBrowsingDataTest {
         assertThat(recents.queries.value).isEmpty()
         assertThat(webData.hasCache).isFalse()
         assertThat(webData.hasSiteData).isTrue()
+    }
+
+    @Test
+    fun `Given an engine too old to erase service workers When the user clears Then nothing failed but it is not a full success`() = runTest {
+        // Given
+        webData.siteDataErasure = SiteDataErasure.ServiceWorkersKept
+        val clear = clearData()
+
+        // When
+        val everything = clear(ClearDataSelection())
+        val cacheOnly = clear(ClearDataSelection(setOf(ClearDataStep.Cache)))
+
+        // Then
+        assertThat(everything.failed).isEmpty()
+        assertThat(everything.areServiceWorkersKept).isTrue()
+        assertThat(everything.isSuccess).isFalse()
+        assertThat(cacheOnly.isSuccess).isTrue()
     }
 
     @Test

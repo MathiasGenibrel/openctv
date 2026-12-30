@@ -22,6 +22,12 @@ interface AdBlockEngine {
     fun shouldBlock(requestUrl: String, pageUrl: String?, withCookieList: Boolean = true): Boolean
 
     /**
+     * `true` si la page [pageUrl] mène à [targetUrl], une publicité d'un **autre** site : seules les règles `popup` de la
+     * liste principale comptent, jamais celles des requêtes (elles bloqueraient des liens voulus).
+     */
+    fun shouldBlockPopup(targetUrl: String, pageUrl: String): Boolean
+
+    /**
      * Sélecteurs à masquer sur la page principale [pageUrl] (liste « EasyList Cookie »). Vide si la liste n'est pas
      * chargée ou si le blocage est désactivé pour ce site. Appelé une fois par page, hors du thread principal.
      */

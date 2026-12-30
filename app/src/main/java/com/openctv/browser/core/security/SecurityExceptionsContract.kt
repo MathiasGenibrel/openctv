@@ -1,7 +1,6 @@
 package com.openctv.browser.core.security
 
 import com.openctv.browser.core.common.Resource
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -15,7 +14,7 @@ interface SecurityExceptionsContract {
     /**
      * [exception] est-elle accordée (session ou mémorisée) ? Synchrone et sans I/O : appelée depuis les
      * callbacks de la WebView. Tant que les exceptions mémorisées ne sont pas lues, seules celles de session
-     * comptent (côté sûr : on avertit plutôt que de laisser passer).
+     * comptent (côté sûr : on avertit, ou on demande, plutôt que de laisser passer).
      */
     fun isAllowed(exception: SiteException): Boolean
 
@@ -25,14 +24,12 @@ interface SecurityExceptionsContract {
      */
     suspend fun allow(exception: SiteException, isRemembered: Boolean): Resource<Unit>
 
-    /** Retire [exception] de la session et de la mémoire : la prochaine visite avertit de nouveau. */
+    /** Retire [exception] de la session et de la mémoire : la prochaine visite avertit, ou demande, de nouveau. */
     suspend fun remove(exception: SiteException): Resource<Unit>
-}
 
-/** Aucune exception, jamais : valeur par défaut des composants qui n'ont pas besoin du stockage (tests, aperçus). */
-object NoSecurityExceptions : SecurityExceptionsContract {
-    override val persisted: StateFlow<Resource<List<SiteException>>> = MutableStateFlow(Resource.Success(emptyList()))
-    override fun isAllowed(exception: SiteException): Boolean = false
-    override suspend fun allow(exception: SiteException, isRemembered: Boolean): Resource<Unit> = Resource.Success(Unit)
-    override suspend fun remove(exception: SiteException): Resource<Unit> = Resource.Success(Unit)
+    /**
+     * L'utilisateur ferme l'app : les exceptions de session tombent, les mémorisées restent. À appeler explicitement :
+     * Android garde le processus, donc cette mémoire, bien après la fermeture. Synchrone et sans I/O.
+     */
+    fun clearSession()
 }

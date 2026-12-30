@@ -1,5 +1,6 @@
 package com.openctv.browser.features.browser
 
+import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.openctv.browser.core.common.Resource
@@ -8,16 +9,20 @@ import com.openctv.browser.core.webview.LoadErrorCause
 import com.openctv.browser.core.webview.SecurityWarning
 import com.openctv.browser.core.webview.WebLoadError
 import com.openctv.browser.features.browser.domain.BackAction
+import com.openctv.browser.features.browser.domain.BrowserCommand
 import com.openctv.browser.features.browser.domain.BrowserLayers
 import com.openctv.browser.features.browser.domain.BrowserMode
+import com.openctv.browser.features.browser.domain.LastPageRecorder
 import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.browser.domain.backAction
-import com.openctv.browser.features.browser.ui.BrowserCommand
 import com.openctv.browser.features.browser.ui.BrowserViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -80,6 +85,20 @@ class BrowserHistoryTest {
     }
 
     @Test
+    fun `Given a displayed page When it repeats the same title Then the visit is not written again`() = runTest {
+        val viewModel = viewModel()
+        viewModel.onPageStarted(url)
+        viewModel.onTitleChanged("ARTE")
+        viewModel.onPageFinished(url)
+
+        viewModel.onTitleChanged("ARTE")
+        viewModel.onTitleChanged("(1) ARTE")
+        viewModel.onTitleChanged("(1) ARTE")
+
+        assertThat(visits.recorded).containsExactly(url to "ARTE", url to "(1) ARTE").inOrder()
+    }
+
+    @Test
     fun `Given a page whose loading screen is lifted by its commit or its progress When it has not finished Then nothing is recorded yet`() = runTest {
         val viewModel = viewModel()
 
@@ -104,7 +123,6 @@ class BrowserHistoryTest {
     @Test
     fun `Given a single-page site already displayed When it changes its address without reloading Then the new address is recorded`() = runTest {
         val viewModel = viewModel()
-        val video = "https://www.youtube.com/watch?v=abc"
         viewModel.onPageStarted("https://www.youtube.com/")
         viewModel.onUrlChanged("https://www.youtube.com/", canGoBack = false, canGoForward = false)
         viewModel.onTitleChanged("YouTube")
@@ -118,6 +136,100 @@ class BrowserHistoryTest {
             video to "YouTube",
             video to "Une vidéo - YouTube",
         ).inOrder()
+    }
+
+    // --- « Reprendre la dernière page » sur un site monopage
+
+    private val home = "https://www.youtube.com/"
+    private val video = "https://www.youtube.com/watch?v=abc"
+
+    /** Accueil de YouTube affiché et mémorisé comme dernière page. */
+    private fun singlePageSite(): BrowserViewModel {
+        val viewModel = viewModel()
+        viewModel.onPageStarted(home)
+        viewModel.onUrlChanged(home, canGoBack = false, canGoForward = false)
+        viewModel.onPageFinished(home)
+        lastPages.clear()
+        return viewModel
+    }
+
+    private fun TestScope.waitForAddressToSettle() {
+        advanceTimeBy(LastPageRecorder.SETTLE_DELAY)
+        runCurrent()
+    }
+
+    @Test
+    fun `Given a single-page site When the user opens a video without any reload Then this video is the last page`() = runTest {
+        val viewModel = singlePageSite()
+
+        viewModel.onUrlChanged(video, canGoBack = true, canGoForward = false)
+        waitForAddressToSettle()
+
+        assertThat(lastPages).containsExactly(video)
+    }
+
+    @Test
+    fun `Given a search that rewrites the address at each character When the user types Then the last page is written once`() = runTest {
+        val viewModel = singlePageSite()
+
+        listOf("a", "ar", "art", "arte").forEach { typed ->
+            viewModel.onUrlChanged("${home}results?q=$typed", canGoBack = true, canGoForward = false)
+            advanceTimeBy(500)
+        }
+        assertThat(lastPages).isEmpty()
+        waitForAddressToSettle()
+
+        assertThat(lastPages).containsExactly("${home}results?q=arte")
+    }
+
+    @Test
+    fun `Given a video just opened on a single-page site When the user leaves the app at once Then it is still the last page`() = runTest {
+        val viewModel = singlePageSite()
+        viewModel.onUrlChanged(video, canGoBack = true, canGoForward = false)
+
+        viewModel.onScreenHidden()
+        waitForAddressToSettle()
+
+        assertThat(lastPages).containsExactly(video)
+    }
+
+    @Test
+    fun `Given a video just opened on a single-page site When the user leaves the browser at once Then it is still the last page`() = runTest {
+        val viewModel = singlePageSite()
+        val screen = ViewModelStore().apply { put("browser", viewModel) }
+        viewModel.onUrlChanged(video, canGoBack = true, canGoForward = false)
+
+        screen.clear()
+
+        assertThat(lastPages).containsExactly(video)
+    }
+
+    @Test
+    fun `Given a video just opened When the whole history is cleared Then the last page stays forgotten`() = runTest {
+        val viewModel = singlePageSite()
+        viewModel.onUrlChanged(video, canGoBack = true, canGoForward = false)
+
+        viewModel.forgetOpenPage()
+        viewModel.onUrlChanged(video, canGoBack = true, canGoForward = false)
+        waitForAddressToSettle()
+        viewModel.onScreenHidden()
+
+        assertThat(lastPages).isEmpty()
+    }
+
+    @Test
+    fun `Given a page forgotten while it was loading When it sets its own address again Then it stays forgotten`() = runTest {
+        val viewModel = viewModel()
+        viewModel.onPageStarted(url)
+        viewModel.onUrlChanged(url, canGoBack = false, canGoForward = false)
+        viewModel.forgetOpenPage()
+        viewModel.onPageFinished(url)
+
+        viewModel.onUrlChanged(url, canGoBack = false, canGoForward = false)
+        waitForAddressToSettle()
+
+        assertThat(visits.recorded).isEmpty()
+        assertThat(lastPages).isEmpty()
     }
 
     @Test
@@ -175,6 +287,46 @@ class BrowserHistoryTest {
         viewModel.onPageFinished("https://self-signed.example/")
 
         assertThat(visits.recorded).isEmpty()
+    }
+
+    @Test
+    fun `Given a page still loading When it finishes under a warning and the user returns to it Then it is recorded`() = runTest {
+        val viewModel = viewModel()
+        viewModel.onPageStarted(url)
+        viewModel.onUrlChanged(url, canGoBack = false, canGoForward = false)
+        viewModel.onTitleChanged("Arte")
+        viewModel.onAddressChosen("http://nas.maison/")
+
+        viewModel.onPageFinished(url)
+        viewModel.returnToSafety(canGoBack = false)
+
+        assertThat(visits.recorded).containsExactly(url to "Arte")
+        assertThat(lastPages).containsExactly(url)
+    }
+
+    @Test
+    fun `Given a page that failed after its address was committed When the engine finishes it Then nothing is recorded`() = runTest {
+        val viewModel = viewModel()
+        viewModel.onLoadError(WebLoadError(url, LoadErrorCause.Unreachable))
+        viewModel.onUrlChanged(url, canGoBack = false, canGoForward = false)
+
+        viewModel.onPageFinished(url)
+
+        assertThat(visits.recorded).isEmpty()
+        assertThat(lastPages).isEmpty()
+    }
+
+    @Test
+    fun `Given an old entry that holds a password When it is opened again Then the password is neither shown nor written`() = runTest {
+        val viewModel = BrowserViewModel(
+            "https://admin:secret@nas.maison/", bookmarks, onPageVisited = { lastPages += it }, pageVisits = visits,
+        )
+        viewModel.onWebViewReady()
+        viewModel.commands.test { assertThat(awaitItem()).isEqualTo(BrowserCommand.Load("https://nas.maison/")) }
+        viewModel.onHistoryEntryChosen("https://admin:secret@nas.maison/films/")
+
+        assertThat(viewModel.pageUrl.value).isEqualTo("https://nas.maison/films/")
+        viewModel.commands.test { assertThat(awaitItem()).isEqualTo(BrowserCommand.Load("https://nas.maison/films/")) }
     }
 
     @Test

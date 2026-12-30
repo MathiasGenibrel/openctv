@@ -3,29 +3,17 @@ package com.openctv.browser.core.navmode
 import com.google.common.truth.Truth.assertThat
 import com.openctv.browser.core.common.Resource
 import com.openctv.browser.core.common.TestDispatcherProvider
+import com.openctv.browser.core.storage.FakeStringSetStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
-private class FakeElementHostsStore(initial: Set<String> = emptySet()) : ElementHostsStore {
-    val stored = MutableStateFlow(initial)
-    var failure: Exception? = null
-    override val hosts: Flow<Set<String>> = stored
-
-    override suspend fun update(transform: (Set<String>) -> Set<String>) {
-        failure?.let { throw it }
-        stored.value = transform(stored.value)
-    }
-}
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class NavigationModeImplTest {
-    private fun TestScope.modes(store: FakeElementHostsStore) = NavigationModeImpl(
+    private fun TestScope.modes(store: FakeStringSetStore) = NavigationModeImpl(
         store = store,
         dispatchers = TestDispatcherProvider(StandardTestDispatcher(testScheduler)),
         scope = backgroundScope,
@@ -35,7 +23,7 @@ class NavigationModeImplTest {
 
     @Test
     fun `Given nothing stored When the app starts Then every site is in cursor mode`() = runTest {
-        val repository = modes(FakeElementHostsStore())
+        val repository = modes(FakeStringSetStore())
         assertThat(repository.elementHosts.value).isEqualTo(Resource.Loading)
 
         runCurrent()
@@ -46,7 +34,7 @@ class NavigationModeImplTest {
 
     @Test
     fun `Given wikipedia switched to elements When the app restarts Then wikipedia opens in elements mode`() = runTest {
-        val store = FakeElementHostsStore()
+        val store = FakeStringSetStore()
         modes(store).set("wikipedia.org", NavigationMode.Elements)
         runCurrent()
 
@@ -59,7 +47,7 @@ class NavigationModeImplTest {
 
     @Test
     fun `Given wikipedia in elements mode When another host is opened Then it stays in cursor mode`() = runTest {
-        val repository = modes(FakeElementHostsStore())
+        val repository = modes(FakeStringSetStore())
         runCurrent()
 
         repository.set("wikipedia.org", NavigationMode.Elements)
@@ -71,7 +59,7 @@ class NavigationModeImplTest {
 
     @Test
     fun `Given a site in elements mode When it goes back to cursor Then it is forgotten`() = runTest {
-        val repository = modes(FakeElementHostsStore(setOf("wikipedia.org")))
+        val repository = modes(FakeStringSetStore(setOf("wikipedia.org")))
         runCurrent()
 
         repository.set("wikipedia.org", NavigationMode.Cursor)
@@ -82,7 +70,7 @@ class NavigationModeImplTest {
 
     @Test
     fun `Given storage fails When a mode is saved Then an error is returned and the list is unchanged`() = runTest {
-        val store = FakeElementHostsStore().apply { failure = IllegalStateException("disk") }
+        val store = FakeStringSetStore().apply { failure = IllegalStateException("disk") }
         val repository = modes(store)
         runCurrent()
 

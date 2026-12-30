@@ -4,7 +4,10 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import java.time.Instant
 
-/** `url` est l'URL normalisée : elle sert de clé primaire, donc pas de doublon possible. */
+/**
+ * `url` est l'adresse exacte de la page, sans identifiants, celle que le favori ouvre (sans `/` final ni fragment pour les plus
+ * anciens). Les doublons sont écartés avant l'ajout, par `BookmarkUrl.key`.
+ */
 @Entity(tableName = "bookmarks")
 data class BookmarkEntity(
     @PrimaryKey val url: String,

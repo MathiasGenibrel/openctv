@@ -27,7 +27,8 @@ internal fun rememberHudAlpha(isHidden: Boolean): State<Float> = animateFloatAsS
 /**
  * Applique [alpha] ([rememberHudAlpha]) dans la couche graphique, sans recomposition à chaque frame. L'élément
  * reste composé et focalisable : son focus est conservé, et aucune touche ne lui parvient tant qu'il est masqué
- * (la touche qui réaffiche est avalée jusqu'à son relâchement, cf. `RevealKeyGuard`). Il reste aussi dans l'arbre
- * d'accessibilité : un lecteur d'écran peut encore l'annoncer, mais toute touche le réaffiche avant d'agir.
+ * (la touche qui réaffiche est avalée jusqu'à son relâchement, cf. `RevealKeyGuard` ; en navigation par éléments elle
+ * va à la page, qui a le focus). Il reste aussi dans l'arbre d'accessibilité : un lecteur d'écran peut encore
+ * l'annoncer, mais toute touche le réaffiche avant d'agir.
  */
 internal fun Modifier.hudFade(alpha: State<Float>): Modifier = graphicsLayer { this.alpha = alpha.value }

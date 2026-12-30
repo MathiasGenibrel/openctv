@@ -3,10 +3,8 @@ package com.openctv.browser.features.settings.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openctv.browser.core.common.Resource
-import com.openctv.browser.core.security.NoSecurityExceptions
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import com.openctv.browser.core.security.SiteException
-import com.openctv.browser.core.zoom.NoPageZoom
 import com.openctv.browser.core.zoom.PageZoom
 import com.openctv.browser.core.zoom.PageZoomContract
 import com.openctv.browser.core.zoom.SiteZoom
@@ -35,12 +33,18 @@ enum class SettingsPanel { StartPage, SearchEngine, HudHideDelay, CursorSpeed, P
 
 data class SettingsUiState(
     val settings: Settings = Settings(),
+    /** Réglages illisibles pour le moment : [settings] contient les défauts, qui s'appliquent en attendant. */
+    val isUnreadable: Boolean = false,
     /** Favoris proposés comme sites de démarrage. */
     val bookmarks: List<Bookmark> = emptyList(),
-    /** Exceptions de sécurité mémorisées (hôtes HTTP autorisés, certificats de confiance), triées par hôte. */
+    /** Exceptions de sécurité mémorisées (hôtes HTTP autorisés, certificats de confiance, vidéos protégées), triées par hôte. */
     val securityExceptions: List<SiteException> = emptyList(),
+    /** Exceptions illisibles pour le moment : la liste vide ne veut pas dire qu'il n'y en a aucune. */
+    val areSecurityExceptionsUnreadable: Boolean = false,
     /** Sites qui ont leur propre zoom (les autres suivent `settings.pageZoom`), triés par hôte. */
     val siteZooms: List<SiteZoom> = emptyList(),
+    /** Zooms par site illisibles pour le moment, comme [areSecurityExceptionsUnreadable]. */
+    val areSiteZoomsUnreadable: Boolean = false,
     /** Catégories cochées dans le panneau « Effacer les données » (toutes à chaque ouverture). */
     val clearSelection: ClearDataSelection = ClearDataSelection(),
     /** Pages de l'historique, `null` tant que (ou si) il n'est pas lisible : le compteur est alors omis. */
@@ -60,6 +64,9 @@ data class SettingsUiState(
 sealed interface ClearOutcome {
     data object Done : ClearOutcome
 
+    /** Tout ce qui était coché est effacé, sauf les service workers des sites (moteur trop ancien). */
+    data object DoneExceptServiceWorkers : ClearOutcome
+
     /** Ces catégories n'ont pas pu être effacées ; les autres l'ont été. */
     data class Failed(val steps: Set<ClearDataStep>) : ClearOutcome
 }
@@ -67,8 +74,8 @@ sealed interface ClearOutcome {
 class SettingsViewModel(
     private val settings: SettingsContract,
     bookmarks: BookmarksContract,
-    private val securityExceptions: SecurityExceptionsContract = NoSecurityExceptions,
-    private val siteZooms: PageZoomContract = NoPageZoom,
+    private val securityExceptions: SecurityExceptionsContract,
+    private val siteZooms: PageZoomContract,
     private val clearBrowsingData: ClearBrowsingData,
 ) : ViewModel() {
 
@@ -85,9 +92,12 @@ class SettingsViewModel(
     ) { stored, panel, feedback, clearing, counts ->
         SettingsUiState(
             settings = stored.settings.orDefaults(),
+            isUnreadable = stored.settings is Resource.Error,
             bookmarks = (stored.bookmarks as? Resource.Success)?.data.orEmpty(),
             securityExceptions = (stored.securityExceptions as? Resource.Success)?.data.orEmpty(),
+            areSecurityExceptionsUnreadable = stored.securityExceptions is Resource.Error,
             siteZooms = (stored.siteZooms as? Resource.Success)?.data.orEmpty(),
+            areSiteZoomsUnreadable = stored.siteZooms is Resource.Error,
             clearSelection = clearing.selection,
             historyCount = counts.history,
             recentSearchCount = counts.recentSearches,
@@ -144,7 +154,7 @@ class SettingsViewModel(
 
     fun setCookieBannerBlockEnabled(isEnabled: Boolean) = save { settings.setCookieBannerBlockEnabled(isEnabled) }
 
-    /** Retire une exception de sécurité : la prochaine visite du site affiche de nouveau l'avertissement. */
+    /** Retire une exception de sécurité : la prochaine visite du site ramène l'avertissement ou la question. */
     fun removeSecurityException(exception: SiteException) = save { securityExceptions.remove(exception) }
 
     fun toggleClearStep(step: ClearDataStep) = clearing.update { it.copy(selection = it.selection.toggled(step)) }
@@ -160,7 +170,11 @@ class SettingsViewModel(
         clearing.update { it.copy(isClearing = true, outcome = null) }
         viewModelScope.launch {
             val result = clearBrowsingData(selection)
-            val outcome = if (result.isSuccess) ClearOutcome.Done else ClearOutcome.Failed(result.failed)
+            val outcome = when {
+                result.failed.isNotEmpty() -> ClearOutcome.Failed(result.failed)
+                result.areServiceWorkersKept -> ClearOutcome.DoneExceptServiceWorkers
+                else -> ClearOutcome.Done
+            }
             clearing.update { it.copy(isClearing = false, outcome = outcome) }
             // Ne ferme que le panneau « Effacer » : s'il a été fermé (Retour) et un autre ouvert entre-temps, celui-ci reste.
             openPanel.compareAndSet(SettingsPanel.ClearData, null)

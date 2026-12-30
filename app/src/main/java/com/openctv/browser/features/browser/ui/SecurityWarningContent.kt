@@ -37,8 +37,8 @@ import androidx.tv.material3.Text
 import com.openctv.browser.R
 import com.openctv.browser.core.designsystem.ExpressiveShape
 import com.openctv.browser.core.designsystem.InsecurityMark
+import com.openctv.browser.core.designsystem.ListCheckRow
 import com.openctv.browser.core.designsystem.ListGroup
-import com.openctv.browser.core.designsystem.ListRow
 import com.openctv.browser.core.designsystem.OpenCtvButton
 import com.openctv.browser.core.designsystem.OpenCtvButtonStyle
 import com.openctv.browser.core.designsystem.OpenCtvColors
@@ -255,11 +255,11 @@ private fun OptionsPanel(
             color = OpenCtvColors.OnSurfaceVariant,
         )
         ListGroup {
-            ListRow(
-                icon = if (isRemembered) OpenCtvIcons.CheckBox else OpenCtvIcons.CheckBoxOutlineBlank,
+            ListCheckRow(
                 label = stringResource(if (isCertificate) R.string.security_cert_remember else R.string.security_http_remember, host),
-                supporting = stringResource(if (isCertificate) R.string.security_cert_remember_hint else R.string.security_http_remember_hint),
+                isChecked = isRemembered,
                 onClick = onToggleRemembered,
+                supporting = stringResource(if (isCertificate) R.string.security_cert_remember_hint else R.string.security_http_remember_hint),
                 modifier = Modifier.focusRequester(checkboxFocus),
             )
         }

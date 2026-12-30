@@ -18,9 +18,24 @@ class MediaCommandTest {
     @Test
     fun `Given a page without a usable video When any command is sent Then it does nothing and fails silently`() {
         MediaCommand.entries.forEach { command ->
-            assertThat(command.script).contains("if(!v)return;")
+            assertThat(command.script).contains("if(v){")
             assertThat(command.script).contains("catch(e){}")
         }
+    }
+
+    @Test
+    fun `Given a player in a frame of another site When the script cannot reach its video Then only an exact yes counts as reached`() {
+        MediaCommand.entries.forEach { assertThat(it.script).endsWith("return !!v;})()") }
+
+        assertThat(MediaCommand.isVideoReached("true")).isTrue()
+        listOf(null, "null", "false", "\"true\"", "1", "{}").forEach { assertThat(MediaCommand.isVideoReached(it)).isFalse() }
+    }
+
+    @Test
+    fun `Given a player out of reach in fullscreen When the user presses OK, Play or Pause Then a tap replaces them but never a seek`() {
+        val tapped = MediaCommand.entries.filter { it.isDoneByTap }
+
+        assertThat(tapped).containsExactly(MediaCommand.TogglePlayback, MediaCommand.Play, MediaCommand.Pause)
     }
 
     @Test

@@ -4,13 +4,13 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import android.webkit.WebView
 import androidx.compose.ui.input.key.KeyEvent
+import com.openctv.browser.features.browser.domain.BrowserCommand
 import com.openctv.browser.features.browser.domain.BrowserLayers
 import com.openctv.browser.features.browser.domain.ElementKey
 import com.openctv.browser.features.browser.domain.ElementKeyAction
 import com.openctv.browser.features.browser.domain.KeyPhase
 import com.openctv.browser.features.browser.domain.PadKey
 import com.openctv.browser.features.browser.domain.RemoteKey
-import com.openctv.browser.features.browser.ui.BrowserCommand
 import com.openctv.browser.features.browser.ui.BrowserViewModel
 import com.openctv.browser.features.browser.ui.PageKeyHandler
 import com.openctv.browser.features.browser.ui.consumesKey
@@ -246,6 +246,59 @@ class BrowserHudAutoHideTest {
 
         viewModel.onPageFinished(url)
         idleFor(5_000)
+        assertThat(viewModel.hud.value.isHidden).isTrue()
+    }
+
+    @Test
+    fun `Given a visible page that never finishes loading When the user is idle Then the HUD hides`() = runTest {
+        val viewModel = BrowserViewModel(url, bookmarks, hudHideDelay = { hideDelay })
+        backgroundScope.launch { viewModel.hud.collect {} }
+        // Flux d'une caméra : la page est à l'écran, sa fin de chargement ne vient jamais.
+        viewModel.onPageStarted(url)
+        viewModel.onUrlChanged(url, canGoBack = false, canGoForward = false)
+        viewModel.onProgressChanged(80)
+
+        idleFor(5_000)
+
+        assertThat(viewModel.hud.value.isToolbarShown).isTrue()
+        assertThat(viewModel.hud.value.isHidden).isTrue()
+    }
+
+    @Test
+    fun `Given elements mode and a visible page that never finishes loading When the user is idle Then the bar hides and the next press still acts`() = runTest {
+        val viewModel = BrowserViewModel(
+            url, bookmarks, hudHideDelay = { hideDelay }, navigationModes = FakeNavigationModes("www.arte.tv"),
+        )
+        backgroundScope.launch { viewModel.hud.collect {} }
+        viewModel.onPageStarted(url)
+        viewModel.onUrlChanged(url, canGoBack = false, canGoForward = false)
+        viewModel.onProgressChanged(80)
+        idleFor(4_999)
+        assertThat(viewModel.hud.value.isHidden).isFalse()
+
+        idleFor(1)
+        assertThat(viewModel.hud.value.isHidden).isTrue()
+
+        // Le contour de focus de la page est resté visible : la touche réaffiche la barre et agit.
+        assertThat(viewModel.onRemoteKey(downPress)).isFalse()
+        assertThat(viewModel.onElementKey(PadKey.Down, KeyPhase.Down, isTextFieldFocused = false))
+            .isEqualTo(ElementKeyAction.Send(ElementKey.Next))
+        assertThat(viewModel.hud.value.isHidden).isFalse()
+    }
+
+    @Test
+    fun `Given a page long to come When it finally shows Then the HUD stays for the whole delay before hiding`() = runTest {
+        val viewModel = BrowserViewModel(url, bookmarks, hudHideDelay = { hideDelay })
+        backgroundScope.launch { viewModel.hud.collect {} }
+        viewModel.onWebViewReady()
+        idleFor(30_000)
+
+        viewModel.onPageStarted(url)
+        viewModel.onUrlChanged(url, canGoBack = false, canGoForward = false)
+        idleFor(4_999)
+        assertThat(viewModel.hud.value.isHidden).isFalse()
+        idleFor(1)
+
         assertThat(viewModel.hud.value.isHidden).isTrue()
     }
 

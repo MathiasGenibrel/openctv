@@ -43,7 +43,7 @@ class CosmeticFilters private constructor(
 
         fun of(rules: Iterable<CosmeticRule>): CosmeticFilters {
             val hidden = LinkedHashSet<String>()
-            val byDomain = HashMap<String, MutableList<String>>()
+            val byDomain = HashMap<String, List<String>>()
             val globalExceptions = HashSet<String>()
             val exceptionsByDomain = HashMap<String, MutableSet<String>>()
 
@@ -55,8 +55,10 @@ class CosmeticFilters private constructor(
                         exceptionsByDomain.getOrPut(domain) { HashSet() } += rule.selectors
                     }
                     isGeneric -> hidden += rule.selectors
+                    // Presque tous les domaines n'ont qu'une règle : sa liste est reprise telle quelle.
                     else -> rule.includeDomains.forEach { domain ->
-                        byDomain.getOrPut(domain) { ArrayList() } += rule.selectors
+                        val known = byDomain[domain]
+                        byDomain[domain] = if (known == null) rule.selectors else known + rule.selectors
                     }
                 }
                 if (!rule.isException) {
@@ -69,8 +71,12 @@ class CosmeticFilters private constructor(
             val generic = GenericCosmeticBudget.select(hidden.filter { it !in globalExceptions })
             if (generic.isEmpty() && byDomain.isEmpty()) return EMPTY
             // Un sélecteur d'exception globale retire aussi les règles par domaine du même sélecteur.
-            val specific = byDomain.mapValues { (_, selectors) -> selectors.filter { it !in globalExceptions }.distinct() }
-            return CosmeticFilters(generic, HashMap(specific), HashMap(exceptionsByDomain))
+            for (entry in byDomain) {
+                val selectors = entry.value
+                val isKeptAsIs = selectors.size == 1 && selectors[0] !in globalExceptions
+                if (!isKeptAsIs) entry.setValue(selectors.filter { it !in globalExceptions }.distinct())
+            }
+            return CosmeticFilters(generic, byDomain, exceptionsByDomain)
         }
     }
 }

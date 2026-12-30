@@ -1,8 +1,8 @@
 package com.openctv.browser.features.adblock.di
 
 import android.content.Context
-import androidx.datastore.preferences.preferencesDataStore
 import com.openctv.browser.core.common.DispatcherProvider
+import com.openctv.browser.core.storage.localPreferences
 import com.openctv.browser.core.webview.CosmeticSelectionSource
 import com.openctv.browser.core.webview.RequestInterceptor
 import com.openctv.browser.features.adblock.data.AdBlockImpl
@@ -25,7 +25,7 @@ import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
-private val Context.adBlockDataStore by preferencesDataStore(name = "adblock")
+private val Context.adBlockDataStore by localPreferences("adblock")
 
 val adBlockModule = module {
     single<AdBlockEngine> { DefaultAdBlockEngine() }

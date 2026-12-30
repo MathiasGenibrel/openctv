@@ -1,5 +1,6 @@
 package com.openctv.browser.features.settings
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -7,6 +8,7 @@ import com.google.common.truth.Truth.assertThat
 import com.openctv.browser.core.common.Resource
 import com.openctv.browser.core.zoom.PageZoom
 import com.openctv.browser.core.common.TestDispatcherProvider
+import com.openctv.browser.features.settings.data.DataStoreSettingsStore
 import com.openctv.browser.features.settings.data.SettingsImpl
 import com.openctv.browser.features.settings.data.SettingsPreferencesCodec
 import com.openctv.browser.features.settings.domain.CursorSpeed
@@ -15,14 +17,20 @@ import com.openctv.browser.features.settings.domain.SearchEngine
 import com.openctv.browser.features.settings.domain.Settings
 import com.openctv.browser.features.settings.domain.StartPage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsImplTest {
+
+    @get:Rule
+    val folder = TemporaryFolder()
 
     private fun TestScope.impl(store: FakeSettingsStore) = SettingsImpl(
         store = store,
@@ -47,6 +55,19 @@ class SettingsImplTest {
 
         assertThat(repository.launchUrl()).isNull()
         assertThat(repository.settings.value).isEqualTo(Resource.Success(Settings()))
+    }
+
+    @Test
+    fun `Given a default zoom chosen in the Settings When a page opens as soon as they are read Then it already has that zoom`() = runTest {
+        val repository = impl(FakeSettingsStore(Settings(pageZoom = PageZoom.Half)))
+        assertThat(repository.pageZoom.value).isEqualTo(PageZoom.Default)
+
+        repository.settings.first { it !is Resource.Loading }
+        assertThat(repository.pageZoom.value).isEqualTo(PageZoom.Half)
+
+        repository.setPageZoom(PageZoom.ThreeQuarters)
+        runCurrent()
+        assertThat(repository.pageZoom.value).isEqualTo(PageZoom.ThreeQuarters)
     }
 
     @Test
@@ -152,7 +173,7 @@ class SettingsImplTest {
         )
         val preferences = mutablePreferencesOf()
 
-        SettingsPreferencesCodec.encode(settings, into = preferences)
+        SettingsPreferencesCodec.encodeChanges(from = Settings(), to = settings, into = preferences)
 
         assertThat(SettingsPreferencesCodec.decode(preferences)).isEqualTo(settings)
     }
@@ -167,5 +188,36 @@ class SettingsImplTest {
         )
 
         assertThat(SettingsPreferencesCodec.decode(preferences)).isEqualTo(Settings())
+    }
+
+    @Test
+    fun `Given a user who only chose a cursor speed When pages are visited Then no default is stored as if it were a choice`() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("settings.preferences_pb") }
+        val store = DataStoreSettingsStore(dataStore)
+
+        store.update { it.copy(cursorSpeed = CursorSpeed.Fast) }
+        store.update { it.copy(lastPage = "https://arte.tv") }
+
+        assertThat(dataStore.data.first().asMap().mapKeys { it.key.name })
+            .containsExactly("cursor_speed", "fast", "last_page", "https://arte.tv")
+    }
+
+    @Test
+    fun `Given a changed setting When the user goes back to the default Then that choice is stored`() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("settings.preferences_pb") }
+        val store = DataStoreSettingsStore(dataStore)
+
+        store.update { it.copy(hudHideDelay = HudHideDelay.Never) }
+        store.update { it.copy(hudHideDelay = HudHideDelay.Seconds5) }
+
+        assertThat(dataStore.data.first()[stringPreferencesKey("hud_hide_delay")]).isEqualTo("5s")
+    }
+
+    @Test
+    fun `Given a start page saved by an earlier version When the typing rules no longer accept it Then it is still opened`() {
+        val preferences = preferencesOf(stringPreferencesKey("start_page") to "site:https://nas")
+
+        assertThat(StartPage.fromInput("nas")).isNull()
+        assertThat(SettingsPreferencesCodec.decode(preferences).launchUrl()).isEqualTo("https://nas")
     }
 }

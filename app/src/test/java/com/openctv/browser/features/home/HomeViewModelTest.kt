@@ -27,6 +27,7 @@ import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -67,9 +68,41 @@ class HomeViewModelTest {
             val favorites = (expectMostRecentItem() as Resource.Success).data
             assertThat(favorites).hasSize(1)
             assertThat(favorites[0].name).isEqualTo("Arte")
-            assertThat(favorites[0].domain).isEqualTo("arte.tv")
+            assertThat(favorites[0].detail).isEqualTo("arte.tv")
             assertThat(favorites[0].monogram).isEqualTo("A")
         }
+    }
+
+    private suspend fun shownDetailsOf(vararg stored: Bookmark): List<String> {
+        every { bookmarks.getBookmarks() } returns flowOf(Resource.Success(stored.toList()))
+        val shown = viewModel().favorites.first { it is Resource.Success } as Resource.Success
+        return shown.data.map { it.detail }
+    }
+
+    @Test
+    fun `Given old favorites of one site named after it When the home loads Then each one shows its own page`() = runTest {
+        val details = shownDetailsOf(
+            Bookmark("https://www.youtube.com", "youtube.com", Instant.EPOCH),
+            Bookmark("https://www.youtube.com/@arte", "youtube.com", Instant.EPOCH),
+            Bookmark("https://www.youtube.com/watch?v=abc", "youtube.com", Instant.EPOCH),
+            Bookmark("http://nas.maison:8080", "nas.maison", Instant.EPOCH),
+            Bookmark("http://nas.maison:5000/#/films", "nas.maison", Instant.EPOCH),
+            Bookmark("https://france.tv/direct", "France.tv", Instant.EPOCH),
+        )
+
+        assertThat(details)
+            .containsExactly("youtube.com", "/@arte", "/watch?v=abc", ":8080", ":5000#/films", "/direct").inOrder()
+    }
+
+    @Test
+    fun `Given two pages of one site with the same title When the home loads Then their second line tells them apart`() = runTest {
+        val details = shownDetailsOf(
+            Bookmark("https://git.maison/projets/tele/", "GitLab", Instant.EPOCH),
+            Bookmark("https://git.maison/projets/radio/", "GitLab", Instant.EPOCH),
+            arte,
+        )
+
+        assertThat(details).containsExactly("/projets/tele", "/projets/radio", "arte.tv").inOrder()
     }
 
     private val wiki = Bookmark("https://wikipedia.org", "Wikipedia", Instant.EPOCH)
@@ -122,6 +155,24 @@ class HomeViewModelTest {
             viewModel.onRemoveFromMenu()
 
             assertThat(viewModel.focusToRestore()).isEqualTo(HomeFocus.Favorite("https://www.arte.tv/fr"))
+        }
+    }
+
+    @Test
+    fun `Given a full storage When the user removes a favorite Then a short message says so, then disappears`() = runTest {
+        every { bookmarks.getBookmarks() } returns flowOf(Resource.Success(listOf(arte, wiki)))
+        coEvery { bookmarks.remove(any()) } returns Resource.Error("disque plein")
+        val viewModel = viewModel()
+        viewModel.favorites.test {
+            val favorites = (expectMostRecentItem() as Resource.Success).data
+            viewModel.onFavoriteMenuRequested(favorites[0])
+
+            viewModel.onRemoveFromMenu()
+
+            assertThat(viewModel.isRemoveFailed.value).isTrue()
+            assertThat(viewModel.focusToRestore()).isEqualTo(HomeFocus.Favorite("https://wikipedia.org"))
+            advanceTimeBy(4_001)
+            assertThat(viewModel.isRemoveFailed.value).isFalse()
         }
     }
 
@@ -403,6 +454,22 @@ class HomeViewModelTest {
 
             assertThat(viewModel.isExitHintVisible.value).isTrue()
             expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `Given an old favorite stored with its password When the user opens it Then the browser gets the address without it`() = runTest {
+        val nas = Bookmark("http://admin:secret@nas.local/", "NAS", Instant.EPOCH)
+        every { bookmarks.getBookmarks() } returns flowOf(Resource.Success(listOf(nas)))
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.favorites.collect {} }
+
+        viewModel.events.test {
+            viewModel.onRemoteAction(RemoteAction.OpenFavorite(1), isRepeat = false)
+            assertThat(awaitItem()).isEqualTo(HomeEvent.Navigate(Destination.Browser("http://nas.local/")))
+
+            viewModel.onAddressChosen(nas.url)
+            assertThat(awaitItem()).isEqualTo(HomeEvent.Navigate(Destination.Browser("http://nas.local/")))
         }
     }
 

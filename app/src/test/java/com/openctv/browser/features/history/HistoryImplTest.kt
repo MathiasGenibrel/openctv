@@ -13,10 +13,13 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -50,6 +53,13 @@ class HistoryImplTest {
     }
 
     @Test
+    fun `Given an old visit stored with its password When the history is read Then the address comes without it`() = runTest {
+        dao.insert(HistoryEntryEntity(url = "http://admin:secret@nas.local/films", title = "NAS", visitedAt = start))
+
+        assertThat(history().entries().single().url).isEqualTo("http://nas.local/films")
+    }
+
+    @Test
     fun `Given a page not shown as a web page When it is recorded Then nothing is stored`() = runTest {
         val history = history()
 
@@ -70,6 +80,42 @@ class HistoryImplTest {
         val entry = history.entries().single()
         assertThat(entry.title).isEqualTo("ARTE")
         assertThat(entry.visitedAt).isEqualTo(start.plusSeconds(2))
+    }
+
+    @Test
+    fun `Given a single-page site When the new address and its title arrive together Then a single entry holds the new title`() = runTest {
+        val history = history()
+        dao.latencyMillis = 10
+
+        val address = launch { history.recordVisit("https://youtube.com/watch?v=abc", "YouTube") }
+        val title = launch { history.recordVisit("https://youtube.com/watch?v=abc", "Une vidéo - YouTube") }
+        joinAll(address, title)
+
+        assertThat(history.entries().map { it.title }).containsExactly("Une vidéo - YouTube")
+    }
+
+    @Test
+    fun `Given a visit still being written When the user clears everything Then the history stays empty`() = runTest {
+        val history = history()
+        dao.latencyMillis = 10
+
+        val visit = launch { history.recordVisit("https://arte.tv/", "ARTE") }
+        val clear = launch { history.clear() }
+        joinAll(visit, clear)
+
+        assertThat(history.entries()).isEmpty()
+    }
+
+    @Test
+    fun `Given a page that keeps changing its title When each title is recorded Then the history is not pruned again`() = runTest {
+        val history = history()
+        history.recordVisit("https://messagerie.example/", "Messagerie")
+        val pruningsAfterVisit = dao.prunings
+
+        repeat(20) { history.recordVisit("https://messagerie.example/", "(${it + 1}) Messagerie") }
+
+        assertThat(pruningsAfterVisit).isEqualTo(1)
+        assertThat(dao.prunings).isEqualTo(pruningsAfterVisit)
     }
 
     @Test
@@ -195,13 +241,18 @@ private class FakeHistoryDao : HistoryDao {
     private var nextId = 1L
     var failure: Exception? = null
 
+    /** Temps de lecture simulé : deux enregistrements simultanés se croisent si rien ne les ordonne. */
+    var latencyMillis = 0L
+    var prunings = 0
+        private set
+
     private fun sorted(list: List<HistoryEntryEntity>) = list.sortedWith(compareByDescending<HistoryEntryEntity> { it.visitedAt }.thenByDescending { it.id })
 
     override fun observeAll(): Flow<List<HistoryEntryEntity>> = rows.map(::sorted)
 
     override suspend fun latest(): HistoryEntryEntity? {
         failure?.let { throw it }
-        return sorted(rows.value).firstOrNull()
+        return sorted(rows.value).firstOrNull().also { delay(latencyMillis) }
     }
 
     override suspend fun insert(entity: HistoryEntryEntity) {
@@ -226,6 +277,7 @@ private class FakeHistoryDao : HistoryDao {
     }
 
     override suspend fun keepLatest(max: Int) {
+        prunings++
         rows.value = sorted(rows.value).take(max)
     }
 }

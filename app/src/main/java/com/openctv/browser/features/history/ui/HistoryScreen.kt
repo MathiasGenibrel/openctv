@@ -12,16 +12,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
@@ -29,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Devices
@@ -40,14 +39,14 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.openctv.browser.R
 import com.openctv.browser.core.designsystem.ExpressiveShape
-import com.openctv.browser.core.designsystem.ListGroup
+import com.openctv.browser.core.designsystem.ListGroupSlice
 import com.openctv.browser.core.designsystem.ListRow
+import com.openctv.browser.core.designsystem.ModalDialog
 import com.openctv.browser.core.designsystem.OpenCtvButton
 import com.openctv.browser.core.designsystem.OpenCtvButtonStyle
 import com.openctv.browser.core.designsystem.OpenCtvColors
 import com.openctv.browser.core.designsystem.OpenCtvIconButton
 import com.openctv.browser.core.designsystem.OpenCtvIcons
-import com.openctv.browser.core.designsystem.OpenCtvShapes
 import com.openctv.browser.core.designsystem.OpenCtvTheme
 import com.openctv.browser.core.designsystem.OverscanSafeArea
 import com.openctv.browser.core.designsystem.asShape
@@ -57,6 +56,7 @@ import com.openctv.browser.features.history.domain.DayLabel
 import com.openctv.browser.features.history.domain.HistoryDay
 import com.openctv.browser.features.history.domain.HistoryEntry
 import com.openctv.browser.features.history.domain.HistoryFocus
+import com.openctv.browser.features.history.domain.rowIndexOf
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -166,16 +166,16 @@ private class HistoryFocusTargets {
 
     /**
      * Donne le focus à [target]. Une entrée hors de l'écran n'est pas composée (liste paresseuse) : on fait défiler
-     * jusqu'à son jour d'abord. Une cible absente (retirée entre-temps) se rabat sur le bouton retour.
+     * jusqu'à elle d'abord. Une cible absente (retirée entre-temps) se rabat sur le bouton retour.
      */
     suspend fun request(target: HistoryFocus, days: List<HistoryDay>, listState: LazyListState) {
         val requester = when (target) {
             HistoryFocus.BackButton -> backButton
             HistoryFocus.ClearAll -> clearAll
             is HistoryFocus.Entry -> {
-                val dayIndex = days.indexOfFirst { day -> day.entries.any { it.id == target.id } }
-                if (dayIndex >= 0) listState.bringIntoView(dayIndex)
-                if (dayIndex >= 0) of(target.id) else backButton
+                val row = days.rowIndexOf(target.id)
+                if (row != null) listState.bringIntoView(row, key = target.id)
+                if (row != null) of(target.id) else backButton
             }
         }
         // Un `FocusRequester` pas (encore) attaché à un élément composé lève une exception : repli sur le bouton retour.
@@ -184,9 +184,10 @@ private class HistoryFocusTargets {
     }
 }
 
-private suspend fun LazyListState.bringIntoView(index: Int) {
+/** Visible : lu sur [key], l'[index] peut être décalé d'une ligne quand la liste vient de changer (retrait). */
+private suspend fun LazyListState.bringIntoView(index: Int, key: Any) {
     withFrameNanos { }
-    val isVisible = layoutInfo.visibleItemsInfo.any { it.index == index }
+    val isVisible = layoutInfo.visibleItemsInfo.any { it.key == key }
     if (!isVisible) {
         scrollToItem(index)
         withFrameNanos { }
@@ -253,7 +254,10 @@ private fun IntroColumn(
     }
 }
 
-/** Un groupe par jour ; liste paresseuse (jusqu'à 1 000 entrées), marges internes pour l'anneau de focus. */
+/**
+ * Un groupe par jour, mais une ligne = un élément paresseux : une journée chargée (jusqu'à 1 000 entrées) ne compose que
+ * ce qui est à l'écran. Marges internes pour l'anneau de focus. L'ordre des éléments est celui de [rowIndexOf].
+ */
 @Composable
 private fun HistoryList(
     days: List<HistoryDay>,
@@ -268,33 +272,34 @@ private fun HistoryList(
         modifier = Modifier.fillMaxSize(),
         state = listState,
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        items(days, key = { it.label.toString() }) { day ->
-            Column {
+        days.forEachIndexed { dayIndex, day ->
+            item(key = day.label.toString(), contentType = HistoryRowType.Day) {
+                val gapAbove = if (dayIndex == 0) 0.dp else 16.dp
                 Text(
                     text = dayText(day.label),
                     style = MaterialTheme.typography.labelLarge,
                     color = OpenCtvColors.OnSurfaceVariant,
-                    modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
+                    modifier = Modifier.padding(start = 12.dp, top = gapAbove, bottom = 8.dp),
                 )
-                ListGroup {
-                    day.entries.forEach { entry ->
-                        key(entry.id) {
-                            HistoryRow(
-                                entry = entry,
-                                time = timeFormat.format(entry.visitedAt.atZone(zone)),
-                                requester = focus.of(entry.id),
-                                onOpen = { onOpen(entry) },
-                                onRemove = { onRemove(entry) },
-                            )
-                        }
-                    }
+            }
+            itemsIndexed(day.entries, key = { _, entry -> entry.id }, contentType = { _, _ -> HistoryRowType.Entry }) { index, entry ->
+                ListGroupSlice(isFirst = index == 0, isLast = index == day.entries.lastIndex) {
+                    HistoryRow(
+                        entry = entry,
+                        time = timeFormat.format(entry.visitedAt.atZone(zone)),
+                        requester = focus.of(entry.id),
+                        onOpen = { onOpen(entry) },
+                        onRemove = { onRemove(entry) },
+                    )
                 }
             }
         }
     }
 }
+
+/** Lignes de même type : la liste réutilise leur composition en défilant. */
+private enum class HistoryRowType { Day, Entry }
 
 /**
  * Ligne : OK ouvre la page ; Droite atteint l'icône de retrait (focalisable à part), dont OK retire l'entrée.
@@ -329,7 +334,10 @@ private fun HistoryRow(
 private fun dayText(label: DayLabel): String = when (label) {
     DayLabel.Today -> stringResource(R.string.history_today)
     DayLabel.Yesterday -> stringResource(R.string.history_yesterday)
-    is DayLabel.On -> remember(label) { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(label.date) }
+    // La configuration aussi pour clé : la langue de la TV peut changer sans que l'activité soit recréée.
+    is DayLabel.On -> remember(label, LocalConfiguration.current) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(label.date)
+    }
 }
 
 @Composable
@@ -371,37 +379,27 @@ private fun EmptyHistory() {
 private fun ClearConfirmation(count: Int, onCancel: () -> Unit, onConfirm: () -> Unit) {
     val cancelFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocus.requestFocus() }
-    BackHandler(onBack = onCancel)
 
-    Box(Modifier.fillMaxSize().focusTrap(), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize().background(OpenCtvColors.Scrim.copy(alpha = 0.6f)))
-        Column(
-            modifier = Modifier
-                .width(420.dp)
-                .background(OpenCtvColors.SurfaceContainerHigh, OpenCtvShapes.ExtraLarge)
-                .padding(24.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.history_clear_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = OpenCtvColors.OnSurface,
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = appPluralStringResource(R.plurals.history_clear_message, count, count),
-                style = MaterialTheme.typography.bodyMedium,
-                color = OpenCtvColors.OnSurfaceVariant,
-            )
-            Spacer(Modifier.height(24.dp))
-            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OpenCtvButton(
-                    onClick = onCancel,
-                    style = OpenCtvButtonStyle.Text,
-                    modifier = Modifier.focusRequester(cancelFocus),
-                ) { Text(stringResource(R.string.history_clear_cancel)) }
-                OpenCtvButton(onClick = onConfirm, style = OpenCtvButtonStyle.TextError) {
-                    Text(stringResource(R.string.history_clear_confirm))
-                }
+    ModalDialog(onDismiss = onCancel, width = 420.dp) {
+        Text(
+            text = stringResource(R.string.history_clear_title),
+            style = MaterialTheme.typography.headlineSmall,
+            color = OpenCtvColors.OnSurface,
+        )
+        Text(
+            text = appPluralStringResource(R.plurals.history_clear_message, count, count),
+            style = MaterialTheme.typography.bodyMedium,
+            color = OpenCtvColors.OnSurfaceVariant,
+        )
+        // 24 dp au-dessus des boutons : 12 de plus que l'écart du dialogue.
+        Row(Modifier.align(Alignment.End).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OpenCtvButton(
+                onClick = onCancel,
+                style = OpenCtvButtonStyle.Text,
+                modifier = Modifier.focusRequester(cancelFocus),
+            ) { Text(stringResource(R.string.history_clear_cancel)) }
+            OpenCtvButton(onClick = onConfirm, style = OpenCtvButtonStyle.TextError) {
+                Text(stringResource(R.string.history_clear_confirm))
             }
         }
     }

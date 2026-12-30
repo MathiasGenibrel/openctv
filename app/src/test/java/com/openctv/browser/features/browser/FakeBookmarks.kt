@@ -14,12 +14,13 @@ class FakeBookmarks : BookmarksContract {
     private val stored = MutableStateFlow<Map<String, Pair<String, String>>>(emptyMap())
 
     val urls: Set<String> get() = stored.value.values.map { it.first }.toSet()
+    val titles: List<String> get() = stored.value.values.map { it.second }
 
     /** Non nul : ajouts et retraits échouent avec ce message, comme un stockage indisponible. */
     var failure: String? = null
 
     fun seed(url: String) {
-        stored.value += BookmarkUrl.key(url) to (BookmarkUrl.normalize(url) to url)
+        stored.value += BookmarkUrl.key(url) to (url to url)
     }
 
     override fun getBookmarks(): Flow<Resource<List<Bookmark>>> =
@@ -30,7 +31,7 @@ class FakeBookmarks : BookmarksContract {
 
     override suspend fun add(url: String, title: String): Resource<Unit> {
         failure?.let { return Resource.Error(it) }
-        stored.value += BookmarkUrl.key(url) to (BookmarkUrl.normalize(url) to title)
+        stored.value += BookmarkUrl.key(url) to (url to title)
         return Resource.Success(Unit)
     }
 

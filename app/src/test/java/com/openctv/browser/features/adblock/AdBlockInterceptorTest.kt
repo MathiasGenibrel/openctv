@@ -2,6 +2,7 @@ package com.openctv.browser.features.adblock
 
 import android.webkit.WebResourceResponse
 import com.google.common.truth.Truth.assertThat
+import com.openctv.browser.core.common.Resource
 import com.openctv.browser.features.adblock.data.AdBlockInterceptor
 import com.openctv.browser.features.adblock.data.FilterListParser
 import com.openctv.browser.features.adblock.domain.BlockedRequestCounter
@@ -11,7 +12,8 @@ import com.openctv.browser.features.settings.domain.SettingsContract
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
-import com.openctv.browser.core.common.Resource
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class AdBlockInterceptorTest {
@@ -36,7 +38,7 @@ class AdBlockInterceptorTest {
 
         // Then
         assertThat(response).isSameInstanceAs(emptyResponse)
-        assertThat(counter.countOf(page)).isEqualTo(1)
+        assertThat(blockedOn(page)).isEqualTo(1)
     }
 
     @Test
@@ -46,7 +48,7 @@ class AdBlockInterceptorTest {
 
         // Then
         assertThat(response).isNull()
-        assertThat(counter.countOf("https://site.org/")).isEqualTo(0)
+        assertThat(blockedOn("https://site.org/")).isEqualTo(0)
     }
 
     @Test
@@ -56,7 +58,7 @@ class AdBlockInterceptorTest {
 
         // Then
         assertThat(response).isNull()
-        assertThat(counter.countOf(page)).isEqualTo(0)
+        assertThat(blockedOn(page)).isEqualTo(0)
     }
 
     @Test
@@ -81,7 +83,7 @@ class AdBlockInterceptorTest {
 
         // Then
         assertThat(response).isNull()
-        assertThat(counter.countOf(page)).isEqualTo(0)
+        assertThat(blockedOn(page)).isEqualTo(0)
     }
 
     @Test
@@ -105,7 +107,7 @@ class AdBlockInterceptorTest {
         val response = interceptor.intercept("https://cmp.example.net/consent.js", page, isMainFrame = false)
 
         assertThat(response).isSameInstanceAs(emptyResponse)
-        assertThat(counter.countOf(page)).isEqualTo(1)
+        assertThat(blockedOn(page)).isEqualTo(1)
     }
 
     @Test
@@ -118,4 +120,24 @@ class AdBlockInterceptorTest {
 
         assertThat(response).isNull()
     }
+
+    @Test
+    fun `Given an ad popup When the page leads to it Then it is refused and counted for the site`() {
+        engine.updateFilters(FilterListParser.parse("||popads.example^\$popup"))
+
+        assertThat(interceptor.refusesPopup("https://popads.example/land", page)).isTrue()
+        assertThat(blockedOn(page)).isEqualTo(1)
+    }
+
+    @Test
+    fun `Given the global ad blocker is off When a page leads to an ad popup Then it opens`() {
+        engine.updateFilters(FilterListParser.parse("||popads.example^\$popup"))
+        settingsState.value = Resource.Success(Settings(isAdBlockEnabled = false))
+
+        assertThat(interceptor.refusesPopup("https://popads.example/land", page)).isFalse()
+        assertThat(blockedOn(page)).isEqualTo(0)
+    }
+
+    /** Nombre lu par le menu de la page. */
+    private fun blockedOn(site: String): Int = runBlocking { counter.observe(site).first() }
 }

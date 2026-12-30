@@ -19,7 +19,7 @@ class AdBlockInterceptor(
 ) : RequestInterceptor {
 
     override fun intercept(requestUrl: String, pageUrl: String?, isMainFrame: Boolean): WebResourceResponse? {
-        // La page elle-même n'est jamais bloquée : l'utilisateur l'a demandée.
+        // La page elle-même n'est jamais bloquée ici : l'utilisateur l'a demandée. Un pop-up l'est avant ([refusesPopup]).
         if (isMainFrame) return null
         val isAdBlockEnabled = settings.current.isAdBlockEnabled
         if (!isAdBlockEnabled) return null
@@ -30,6 +30,14 @@ class AdBlockInterceptor(
         if (pageUrl != null) counter.increment(pageUrl)
         return emptyResponse()
     }
+
+    override fun refusesPopup(targetUrl: String, pageUrl: String): Boolean {
+        val isRefused = settings.current.isAdBlockEnabled && engine.shouldBlockPopup(targetUrl, pageUrl)
+        if (isRefused) counter.increment(pageUrl)
+        return isRefused
+    }
+
+    override fun isDisabledFor(pageUrl: String): Boolean = !engine.isEnabledForSite(pageUrl)
 }
 
 /** Corps partagé ; la réponse et son flux restent neufs à chaque blocage (le flux est consommé par la WebView). */

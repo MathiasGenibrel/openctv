@@ -8,13 +8,13 @@ import com.openctv.browser.core.webview.LoadErrorCause
 import com.openctv.browser.core.webview.SecurityWarning
 import com.openctv.browser.core.webview.WebLoadError
 import com.openctv.browser.features.browser.domain.BackAction
+import com.openctv.browser.features.browser.domain.BrowserCommand
 import com.openctv.browser.features.browser.domain.BrowserLayers
 import com.openctv.browser.features.browser.domain.BrowserNotice
 import com.openctv.browser.features.browser.domain.PageInsecurity
 import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.browser.domain.backAction
 import com.openctv.browser.features.browser.domain.browserHudOf
-import com.openctv.browser.features.browser.ui.BrowserCommand
 import com.openctv.browser.features.browser.ui.BrowserViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,6 +57,21 @@ class BrowserSecurityWarningTest {
         val state = viewModel.pageState.value as PageState.Error
         assertThat(state.warning).isEqualTo(SecurityWarning.InsecureHttp(httpUrl, "192.168.1.10"))
         viewModel.commands.test { expectNoEvents() }
+    }
+
+    @Test
+    fun `Given an http page shown for this session only When Android kills the app and the user comes back Then the warning shows again`() = runTest {
+        val beforeKill = viewModel(httpUrl)
+        beforeKill.onWebViewReady()
+        beforeKill.continueDespiteWarning(isRemembered = false)
+        assertThat(beforeKill.pageState.value).isInstanceOf(PageState.Loading::class.java)
+
+        // La page restaurée est celle affichée ; l'exception de session, elle, a disparu avec le processus.
+        val restored = viewModel(beforeKill.pageUrl.value)
+        restored.onWebViewReady()
+
+        assertThat((restored.pageState.value as PageState.Error).warning).isEqualTo(SecurityWarning.InsecureHttp(httpUrl, "192.168.1.10"))
+        restored.commands.test { expectNoEvents() }
     }
 
     @Test
@@ -333,7 +348,7 @@ class BrowserSecurityWarningTest {
     }
 
     @Test
-    fun `Given an http page reached from history without exception When the warning replaces it and the user presses Back Then the browser goes back`() = runTest {
+    fun `Given an http page reached from history without exception When the warning replaces it and the user presses Back Then the browser goes back without ever showing that page`() = runTest {
         val viewModel = viewModel("https://arte.tv/")
         viewModel.onWebViewReady()
         viewModel.commands.test {
@@ -345,7 +360,10 @@ class BrowserSecurityWarningTest {
 
             assertThat(awaitItem()).isEqualTo(BrowserCommand.GoBack)
         }
-        assertThat((viewModel.pageState.value as PageState.Error).warning).isNotNull()
+        viewModel.onProgressChanged(70)
+        viewModel.onPageCommitVisible(httpUrl)
+        viewModel.onUrlChanged(httpUrl, canGoBack = true, canGoForward = true)
+        assertThat((viewModel.pageState.value as PageState.Loading).isPageShown).isFalse()
     }
 
     @Test
@@ -388,5 +406,15 @@ class BrowserSecurityWarningTest {
         viewModel.onBack(canGoBack = false)
 
         viewModel.commands.test { assertThat(awaitItem()).isEqualTo(BrowserCommand.Close) }
+    }
+
+    @Test
+    fun `Given the options open When another page replaces the warning Then the next Back acts at once`() = runTest {
+        val viewModel = viewModel(httpUrl)
+        viewModel.toggleWarningOptions()
+
+        viewModel.onPageStarted("https://www.arte.tv/")
+
+        assertThat(viewModel.layers.value.isWarningOptionsOpen).isFalse()
     }
 }

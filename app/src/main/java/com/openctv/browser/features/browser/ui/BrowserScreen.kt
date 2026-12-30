@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,7 +37,10 @@ import com.openctv.browser.core.designsystem.OverscanSafeArea
 import com.openctv.browser.core.navmode.NavigationMode
 import com.openctv.browser.core.webview.LockedWebViewFactory
 import com.openctv.browser.core.webview.PointerAwareWebView
+import com.openctv.browser.core.webview.RefusedContent
+import com.openctv.browser.features.browser.domain.BrowserCommand
 import com.openctv.browser.features.browser.domain.BrowserNotice
+import com.openctv.browser.features.browser.domain.PageRefresh
 import com.openctv.browser.features.browser.domain.PageState
 import com.openctv.browser.features.search.domain.SearchRequest
 
@@ -45,11 +50,12 @@ import com.openctv.browser.features.search.domain.SearchRequest
  * Historique) ; [onHome] : « Accueil » (menu, écran d'erreur), toujours vers l'accueil.
  *
  * Le ViewModel décide, l'écran exécute. Chaque responsabilité a son fichier :
- * - couches (saisie, menu, mode interface) et Retour : `domain/BrowserLayers.kt` ;
+ * - couches (saisie, menu, question de la page, mode interface) et Retour : `domain/BrowserLayers.kt` ;
  * - interface affichée (barre, aide) : `domain/BrowserHud.kt` ;
  * - aiguillage des touches : [consumesKey] (`BrowserKeys.kt`) ;
  * - déplacements du focus : [rememberBrowserFocus] (`BrowserFocus.kt`) ;
  * - page, chargement, erreur : [BrowserContent] (`BrowserPage.kt`) ;
+ * - questions de la page (vidéo protégée, mot de passe) : [PageQuestionPanel], décidées par `domain/PageQuestions.kt` ;
  * - vidéo plein écran : [BrowserFullscreen] (`BrowserFullscreen.kt`), ses touches : [FullscreenKeys].
  *
  * [addressInput] (saisie d'adresse), [menu] (contenu du menu, #10) et [history] (écran Historique, ouvert depuis le
@@ -93,7 +99,7 @@ fun BrowserScreen(
     val (fullscreen, webView) = remember(webViewGeneration) {
         lateinit var created: PointerAwareWebView
         val presenter = context.findActivity()?.let { activity ->
-            DecorFullscreenPresenter(activity, backDispatcher, onMediaCommand = { command -> created.runMediaCommand(command) })
+            DecorFullscreenPresenter(activity, backDispatcher) { command, onNoVideo -> created.runMediaCommand(command, onNoVideo) }
         } ?: FullscreenPresenter.None
         val host = BrowserFullscreen(
             onShown = viewModel::onFullscreenShown,
@@ -132,8 +138,8 @@ fun BrowserScreen(
     }
 
     // La décision revient au ViewModel ; la vue ne fournit que l'état d'historique de sa WebView.
-    // Saisie ou historique ouverts : c'est eux qui traitent Retour (leur BackHandler ferme la surcouche).
-    BackHandler(enabled = !layers.isAddressInputOpen && !layers.isHistoryOpen) { viewModel.onBack(canGoBack = webView.canGoBack()) }
+    // Saisie ou historique affichés : c'est eux qui traitent Retour (leur BackHandler ferme la surcouche).
+    BackHandler(enabled = layers.isBackHandledByBrowser) { viewModel.onBack(canGoBack = webView.canGoBack()) }
 
     val focus = rememberBrowserFocus(viewModel, webView, layers, pageState)
     val toolbarActions = remember(viewModel) {
@@ -155,11 +161,19 @@ fun BrowserScreen(
         )
     }
 
+    val questionActions = remember(viewModel) {
+        PageQuestionActions(
+            onRefuse = viewModel::refusePageQuestion,
+            onAllowMedia = viewModel::allowProtectedMedia,
+            onSignIn = viewModel::signIn,
+        )
+    }
+
     val hudAlpha = rememberHudAlpha(isHidden = hud.isHidden)
 
     // Ordre d'empilement, du bas vers le haut : page (+ chargement / erreur) et barre d'outils, message
-    // en bas d'écran, menu, saisie d'adresse. La vidéo plein écran est hors de cette pile, au-dessus de tout
-    // (montée dans le decorView par DecorFullscreenPresenter) ; seul le mode immersif suit son état ici.
+    // en bas d'écran, question de la page, menu, saisie d'adresse. La vidéo plein écran est hors de cette pile, au-dessus
+    // de tout (montée dans le decorView par DecorFullscreenPresenter) ; seul le mode immersif suit son état ici.
     // `onFocusChanged` agrège l'état des premiers focusTarget en dessous : aucun `focusGroup()` ici, il ajouterait un
     // focusTarget conteneur que des `focusProperties` d'un parent pourraient rendre focalisable (cf. conventions, Retour).
     val focusManager = LocalFocusManager.current
@@ -180,11 +194,11 @@ fun BrowserScreen(
             retryFocus = focus.retry,
             warningActions = warningActions,
             isWarningOptionsOpen = layers.isWarningOptionsOpen,
+            hudAlpha = hudAlpha,
             toolbar = {
                 if (hud.isToolbarShown) {
-                    // Masquée par fondu mais toujours composée : le focus reste sur son élément.
+                    // Masquée par fondu (hudAlpha) mais toujours composée : le focus reste sur son élément.
                     BrowserToolbar(
-                        modifier = Modifier.hudFade(hudAlpha),
                         state = toolbarState,
                         actions = toolbarActions,
                         isInteractive = hud.isToolbarInteractive,
@@ -209,21 +223,36 @@ fun BrowserScreen(
             null
         }
         bottomMessage?.let { BottomSnackbar(it, bottomHint, Modifier.hudFade(hudAlpha)) }
-        // Plein écran : le menu (son Retour, son piège à focus) laisse la main au lecteur, et revient après.
+        layers.pageQuestion?.takeIf { layers.isPageQuestionShown }?.let { PageQuestionPanel(it, questionActions) }
+        // Plein écran : les surcouches (leur Retour, leur piège à focus) laissent la main au lecteur, et reviennent après.
         val isMenuShown = layers.isMenuOpen && !layers.isFullscreen
         if (isMenuShown) menu()
         val isHistoryShown = layers.isHistoryOpen && !layers.isFullscreen
         if (isHistoryShown) history()
-        layers.addressInput?.let { addressInput(it) }
+        val shownInput = layers.addressInput.takeUnless { layers.isFullscreen }
+        shownInput?.let { addressInput(it) }
         if (fullscreen.view != null) ImmersiveMode()
     }
 }
 
+/** Place de l'ombre du message dans la bande du fondu : un calque à demi transparent rogne à ses bords. */
+private val SnackbarShadowMargin = 16.dp
+
+/** Message du bas. [modifier] (le fondu) ne couvre que sa bande : un calque plein écran coûterait 8 Mo à chaque image. */
 @Composable
 private fun BottomSnackbar(text: String, hint: String? = null, modifier: Modifier = Modifier) {
-    OverscanSafeArea(modifier) {
+    OverscanSafeArea {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier
+                    // Compense la marge du bas : le message reste posé sur le bord de la zone sûre.
+                    .offset(y = SnackbarShadowMargin)
+                    .then(modifier)
+                    .fillMaxWidth()
+                    .padding(vertical = SnackbarShadowMargin),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 hint?.let { KeyHintChip(it) }
                 OpenCtvSnackbar(text = text)
             }
@@ -248,9 +277,25 @@ private fun noticeText(notice: BrowserNotice): String = when (notice) {
     BrowserNotice.BookmarkFailed -> stringResource(R.string.browser_notice_bookmark_failed)
     BrowserNotice.AdBlockFailed -> stringResource(R.string.browser_notice_adblock_failed)
     BrowserNotice.SettingFailed -> stringResource(R.string.browser_notice_setting_failed)
+    is BrowserNotice.ContentRefused -> when (notice.content) {
+        RefusedContent.File -> stringResource(R.string.browser_notice_file_refused)
+        RefusedContent.Link -> stringResource(R.string.browser_notice_link_refused)
+    }
+    is BrowserNotice.AdPopupRefused -> stringResource(R.string.browser_notice_ad_popup_refused, notice.site)
+    is BrowserNotice.AdBlockChanged -> {
+        val change = if (notice.isEnabled) R.string.browser_notice_adblock_on else R.string.browser_notice_adblock_off
+        val text = stringResource(change, notice.site)
+        when (notice.refresh) {
+            PageRefresh.None, PageRefresh.Requested -> text
+            PageRefresh.Done -> stringResource(R.string.browser_notice_adblock_refreshed, text)
+            PageRefresh.RefusedForForm -> stringResource(R.string.browser_notice_adblock_form_kept, text)
+        }
+    }
+    BrowserNotice.FormNotResent -> stringResource(R.string.browser_notice_form_not_resent)
     BrowserNotice.InsecureHttpShown -> stringResource(R.string.security_notice_http_shown)
     BrowserNotice.UnverifiedCertificateShown -> stringResource(R.string.security_notice_certificate_shown)
     BrowserNotice.SecurityExceptionNotSaved -> stringResource(R.string.security_notice_not_saved)
+    is BrowserNotice.ProtectedMediaRefused -> stringResource(R.string.browser_notice_protected_media_refused, notice.host)
     is BrowserNotice.NavigationModeChanged -> when (notice.mode) {
         NavigationMode.Elements -> stringResource(R.string.browser_notice_navigation_elements, notice.host)
         NavigationMode.Cursor -> stringResource(R.string.browser_notice_navigation_cursor, notice.host)

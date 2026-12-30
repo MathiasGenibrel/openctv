@@ -19,6 +19,9 @@ truth = "1.4.5"                # 2025-09-10
 room = "2.8.5"                 # 2026-09-09
 ksp = "2.3.12"                 # 2026-09-09
 datastore = "1.2.1"            # 2026-03-11 (stockage local des réglages, aucun réseau)
+# CVE-2026-129482 (GHSA-p22c-cv6w-qc6x) : CertificatePinner ignore les épingles d'un hôte terminé par un point, jusqu'à 5.5.1
+# comprise. Sans effet ici : aucun épinglage, deux adresses fixes sans point final. Aucune version corrigée publiée au
+# 2026-12-29 (correctif fusionné, PR #9734) : prendre la première dès sa sortie, et d'ici là n'épingler aucun certificat.
 okhttp = "5.5.0"               # 2026-08-16 (téléchargement des listes de filtres uniquement)
 baselineProfile = "1.5.0"      # 2026-09-09 (plugin Gradle + macrobenchmark, outillage de build uniquement)
 uiautomator = "2.4.0"          # 2026-07-01 (pilotage de la TV par le générateur de profil, jamais dans l'APK)

@@ -16,8 +16,12 @@ object CookieListParser {
         val network = ArrayList<NetworkRule>()
         val cosmetic = ArrayList<CosmeticRule>()
         for (line in lines) {
-            FilterListParser.parseLine(line)?.let(network::add)
-            CosmeticRuleParser.parseLine(line)?.let(cosmetic::add)
+            // Une ligne n'est analysée que par le parseur qui peut la garder : `||` n'est jamais un début de domaine.
+            if (FilterListParser.isDomainRule(line)) {
+                FilterListParser.parseLine(line)?.let(network::add)
+            } else {
+                CosmeticRuleParser.parseLine(line)?.let(cosmetic::add)
+            }
         }
         return CookieList(CompiledFilters.of(network), CosmeticFilters.of(cosmetic))
     }

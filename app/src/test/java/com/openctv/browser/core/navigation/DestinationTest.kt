@@ -35,6 +35,36 @@ class DestinationTest {
     }
 
     @Test
+    fun `Given the user followed links When Android kills the app Then the page on screen is reopened, not the first one`() {
+        val opened = "https://www.arte.tv/"
+        val visited = listOf("https://www.arte.tv/fr/", "https://www.arte.tv/fr/videos/1/", "http://192.168.1.10/")
+
+        val reopened = visited.fold(opened) { saved, shown -> Destination.urlToReopen(savedUrl = saved, shownUrl = shown) }
+
+        assertThat(reopened).isEqualTo("http://192.168.1.10/")
+    }
+
+    @Test
+    fun `Given a page that could not be reopened When Android kills the app Then the previous one is`() {
+        val saved = "https://www.arte.tv/fr/"
+        val endlessUrl = "https://www.arte.tv/#" + "a".repeat(Destination.MaxSavedUrlLength)
+
+        listOf("about:blank", "blob:https://www.arte.tv/1", "", endlessUrl).forEach { shown ->
+            assertThat(Destination.urlToReopen(savedUrl = saved, shownUrl = shown)).isEqualTo(saved)
+        }
+    }
+
+    @Test
+    fun `Given the page stores are still being read When the app starts Then only a page waits for them`() {
+        val page = Destination.Browser("http://192.168.1.10/")
+        val screens = listOf(Destination.Home, Destination.Settings, Destination.History())
+
+        assertThat(page.isReady(isPageReady = false)).isFalse()
+        assertThat(page.isReady(isPageReady = true)).isTrue()
+        screens.forEach { assertThat(it.isReady(isPageReady = false)).isTrue() }
+    }
+
+    @Test
     fun `Given a token saved while the search was a destination When restored Then the user lands on the home`() {
         assertThat(Destination.decode("search:Browse:Browser:https://arte.tv")).isEqualTo(Destination.Home)
         assertThat(Destination.decode("unknown")).isEqualTo(Destination.Home)

@@ -5,7 +5,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** Échelle typographique M3 (Roboto = police système sans-serif). Source unique pour les deux thèmes. */
+/**
+ * Échelle typographique M3 (Roboto = police système sans-serif). Source unique pour les deux thèmes. DisplaySmall,
+ * HeadlineMedium, HeadlineSmall et TitleLarge ne servent qu'aux titres et monogrammes : ils ont d'office la graisse
+ * « emphasized » de la maquette.
+ */
 object OpenCtvTypography {
     private fun style(size: Int, line: Int, tracking: Float, weight: FontWeight) = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -20,11 +24,11 @@ object OpenCtvTypography {
 
     val DisplayLarge = style(57, 64, -0.25f, Regular)
     val DisplayMedium = style(45, 52, 0f, Regular)
-    val DisplaySmall = style(36, 44, 0f, Regular)
+    val DisplaySmall = style(36, 44, 0f, Medium)
     val HeadlineLarge = style(32, 40, 0f, Regular)
-    val HeadlineMedium = style(28, 36, 0f, Regular)
-    val HeadlineSmall = style(24, 32, 0f, Regular)
-    val TitleLarge = style(22, 28, 0f, Regular)
+    val HeadlineMedium = style(28, 36, 0f, Medium)
+    val HeadlineSmall = style(24, 32, 0f, Medium)
+    val TitleLarge = style(22, 28, 0f, Medium)
     val TitleMedium = style(16, 24, 0.15f, Medium)
     val TitleSmall = style(14, 20, 0.1f, Medium)
     val BodyLarge = style(16, 24, 0.5f, Regular)
@@ -34,9 +38,3 @@ object OpenCtvTypography {
     val LabelMedium = style(12, 16, 0.5f, Medium)
     val LabelSmall = style(11, 16, 0.5f, Medium)
 }
-
-/**
- * Variante « emphasized » d'un style de l'échelle : même taille, graisse Medium (titres d'écran, de
- * panneau). S'applique aussi aux styles lus dans le thème : `MaterialTheme.typography.displaySmall.emphasized()`.
- */
-fun TextStyle.emphasized(): TextStyle = copy(fontWeight = FontWeight.Medium)

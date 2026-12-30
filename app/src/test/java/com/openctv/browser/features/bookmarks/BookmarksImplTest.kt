@@ -65,15 +65,67 @@ class BookmarksImplTest {
         }
 
     @Test
-    fun `Given arte tv already bookmarked When the user adds it again with another spelling Then the same key is inserted so no duplicate exists`() =
+    fun `Given a page of an app behind a hash When the user bookmarks it Then the favorite keeps its exact address`() = runTest {
+        val address = "https://nas.maison:8096/web/#/films?tri=Date/"
+
+        val result = repository().add(" $address ", "Films")
+
+        assertThat(result).isEqualTo(Resource.Success(Unit))
+        coVerify { dao.insert(BookmarkEntity(address, "Films", now)) }
+    }
+
+    @Test
+    fun `Given a page opened with a user and a password in its address When the user bookmarks it Then they are not stored and the rest is exact`() =
         runTest {
-            coEvery { dao.insert(any()) } returns Unit
+            repository().add("https://admin:secret@nas.maison:8096/web/#/films/", " ")
 
-            val result = repository().add("HTTPS://Arte.tv/", "Arte")
-
-            assertThat(result).isEqualTo(Resource.Success(Unit))
-            coVerify { dao.insert(BookmarkEntity("https://arte.tv", "Arte", now)) }
+            val address = "https://nas.maison:8096/web/#/films/"
+            coVerify(exactly = 1) { dao.insert(any()) }
+            coVerify { dao.insert(BookmarkEntity(address, address, now)) }
         }
+
+    @Test
+    fun `Given a favorite stored without the credentials of its address When the user is back on that address Then the star is still on`() =
+        runTest {
+            every { dao.observeAll() } returns flowOf(listOf(BookmarkEntity("http://nas_salon/ui/", "NAS", now)))
+
+            repository().isBookmarked("http://admin:secret@nas_salon/ui/").test {
+                assertThat(awaitItem()).isEqualTo(Resource.Loading)
+                assertThat(awaitItem()).isEqualTo(Resource.Success(true))
+                awaitComplete()
+            }
+        }
+
+    @Test
+    fun `Given a favorite saved before exact addresses When the user is back on its page Then it is still a favorite and not added twice`() =
+        runTest {
+            val saved = BookmarkEntity("https://arte.tv/fr", "arte.tv", now)
+            every { dao.observeAll() } returns flowOf(listOf(saved))
+            coEvery { dao.getAll() } returns listOf(saved)
+
+            repository().add("https://www.arte.tv/fr/#top", "Arte")
+
+            coVerify(exactly = 0) { dao.insert(any()) }
+            repository().isBookmarked("https://www.arte.tv/fr/#top").test {
+                assertThat(awaitItem()).isEqualTo(Resource.Loading)
+                assertThat(awaitItem()).isEqualTo(Resource.Success(true))
+                awaitComplete()
+            }
+        }
+
+    @Test
+    fun `Given two pages of one app bookmarked When the user removes one Then the other and the home page stay`() = runTest {
+        coEvery { dao.getAll() } returns listOf(
+            BookmarkEntity("https://nas.maison", "NAS", now),
+            BookmarkEntity("https://nas.maison/#/films", "Films", now),
+            BookmarkEntity("https://nas.maison/#/series", "Séries", now),
+        )
+
+        repository().remove("https://nas.maison/#/films")
+
+        coVerify(exactly = 1) { dao.delete(any()) }
+        coVerify { dao.delete("https://nas.maison/#/films") }
+    }
 
     @Test
     fun `Given a blank title When adding Then the url is used as title`() = runTest {
@@ -83,11 +135,14 @@ class BookmarksImplTest {
     }
 
     @Test
-    fun `Given arte tv is bookmarked When the user removes it Then the normalized url is deleted`() =
+    fun `Given arte tv is bookmarked When the user removes it with another spelling Then the stored favorite is deleted`() =
         runTest {
+            coEvery { dao.getAll() } returns listOf(BookmarkEntity("https://arte.tv", "Arte", now))
+
             val result = repository().remove("https://Arte.tv/")
 
             assertThat(result).isEqualTo(Resource.Success(Unit))
+            coVerify(exactly = 1) { dao.delete(any()) }
             coVerify { dao.delete("https://arte.tv") }
         }
 
@@ -102,6 +157,7 @@ class BookmarksImplTest {
 
     @Test
     fun `Given the storage fails When removing Then an Error is returned`() = runTest {
+        coEvery { dao.getAll() } returns listOf(BookmarkEntity("https://arte.tv", "Arte", now))
         coEvery { dao.delete(any()) } throws IllegalStateException("locked")
 
         assertThat(repository().remove("https://arte.tv")).isEqualTo(Resource.Error("locked"))

@@ -30,7 +30,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -48,12 +51,14 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.openctv.browser.R
+import com.openctv.browser.core.designsystem.FocusRingWidth
 import com.openctv.browser.core.designsystem.OpenCtvColors
 import com.openctv.browser.core.designsystem.OpenCtvIconButton
 import com.openctv.browser.core.designsystem.OpenCtvIcons
 import com.openctv.browser.core.designsystem.OpenCtvShapes
 import com.openctv.browser.core.designsystem.OpenCtvTheme
 import com.openctv.browser.core.designsystem.OverscanSafeArea
+import com.openctv.browser.core.designsystem.fieldExitOf
 import com.openctv.browser.core.designsystem.focusRingBorder
 import com.openctv.browser.core.designsystem.focusTrap
 import com.openctv.browser.features.search.domain.SearchMode
@@ -130,12 +135,13 @@ internal fun SearchContent(
 ) {
     val fieldFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-
-    // Focus initial : le champ, avec le clavier système ouvert.
-    LaunchedEffect(Unit) {
+    val focusField = {
         fieldFocus.requestFocus()
         keyboard?.show()
     }
+
+    // Focus initial : le champ, avec le clavier système ouvert.
+    LaunchedEffect(Unit) { focusField() }
 
     // Fond opaque jusqu'aux bords (avant la marge d'overscan) : l'écran d'origine, vivant dessous, ne
     // transparaît pas ; le focus ne peut pas y fuir.
@@ -151,7 +157,11 @@ internal fun SearchContent(
                     state = state,
                     field = field,
                     onFieldChange = onFieldChange,
-                    onClear = onClear,
+                    // Effacer retire le bouton focalisé : le champ reprend le focus avant, sinon il se perdrait.
+                    onClear = {
+                        focusField()
+                        onClear()
+                    },
                     onSubmit = onSubmit,
                     fieldFocus = fieldFocus,
                     modifier = Modifier.weight(1f),
@@ -159,7 +169,15 @@ internal fun SearchContent(
             }
             state.problem?.let { Problem(it) }
             Spacer(Modifier.height(16.dp))
-            Suggestions(state = state, onSelect = onSelect, onClearRecents = onClearRecents)
+            Suggestions(
+                state = state,
+                onSelect = onSelect,
+                // Même règle : la liste entière disparaît avec les recherches récentes.
+                onClearRecents = {
+                    focusField()
+                    onClearRecents()
+                },
+            )
         }
     }
 }
@@ -182,11 +200,16 @@ private fun SearchField(
     }
     val imeAction = if (isAddingBookmark) ImeAction.Go else ImeAction.Search
     val isClearVisible = field.text.isNotEmpty()
+    // Focus du champ seul, pas de la croix de la même barre : un seul élément paraît focalisé à la fois.
+    var isFieldFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val borderWidth = if (isFieldFocused) FocusRingWidth else 1.dp
+    val borderColor = if (isFieldFocused) OpenCtvColors.Primary else OpenCtvColors.OutlineVariant
 
     Row(
         modifier = modifier
             .height(56.dp)
-            .border(2.dp, OpenCtvColors.Primary, OpenCtvShapes.Full)
+            .border(borderWidth, borderColor, OpenCtvShapes.Full)
             .background(OpenCtvColors.SurfaceContainerHigh, OpenCtvShapes.Full)
             .padding(start = 24.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -201,7 +224,13 @@ private fun SearchField(
             cursorBrush = SolidColor(OpenCtvColors.Primary),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = imeAction),
             keyboardActions = KeyboardActions(onAny = { onSubmit() }),
-            modifier = Modifier.weight(1f).focusRequester(fieldFocus),
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { isFieldFocused = it.isFocused }
+                .onPreviewKeyEvent { event ->
+                    fieldExitOf(event, field.selection, field.text.length)?.let(focusManager::moveFocus) ?: false
+                }
+                .focusRequester(fieldFocus),
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (field.text.isEmpty()) {
@@ -232,6 +261,7 @@ private fun Problem(problem: SearchProblem) {
     val message = when (problem) {
         SearchProblem.NotAnAddress -> stringResource(R.string.search_problem_not_an_address)
         SearchProblem.SaveFailed -> stringResource(R.string.search_problem_save_failed)
+        SearchProblem.ClearFailed -> stringResource(R.string.search_problem_clear_failed)
     }
     Text(
         text = message,

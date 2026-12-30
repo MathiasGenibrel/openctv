@@ -2,29 +2,43 @@ package com.openctv.browser.core.designsystem
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.takeOrElse
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
@@ -110,10 +124,6 @@ private val RadioRowMinHeight = 56.dp
 private val RadioRowHorizontalPadding = 16.dp
 
 @Composable
-private fun ListGroupStyle.radioSupportingStyle(): TextStyle =
-    if (this == ListGroupStyle.Standard) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium
-
-@Composable
 private fun ListGroupStyle.rowColors() = when (this) {
     ListGroupStyle.Standard -> ClickableSurfaceDefaults.colors(
         containerColor = Color.Transparent,
@@ -153,6 +163,55 @@ fun ListGroup(
 }
 
 /**
+ * Tranche d'un [ListGroup] `Standard` dont chaque ligne est un élément de liste paresseuse : mises bout à bout, les
+ * tranches ont le même aspect que le groupe. [isFirst] et [isLast] portent ses coins arrondis et sa marge.
+ */
+@Composable
+fun ListGroupSlice(isFirst: Boolean, isLast: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val density = ListGroupDensity.Comfortable
+    val shape = remember(isFirst, isLast) { groupSliceShape(isFirst, isLast) }
+    // La tranche suivante est dessinée après : sans passer devant elle, la ligne focalisée aurait le bas de son anneau
+    // recouvert par son fond.
+    var hasFocus by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .zIndex(if (hasFocus) 1f else 0f)
+            .onFocusChanged { hasFocus = it.hasFocus }
+            .background(ListGroupStyle.Standard.container, shape)
+            .padding(
+                start = density.groupPadding,
+                end = density.groupPadding,
+                top = if (isFirst) density.groupPadding else density.rowSpacing,
+                bottom = if (isLast) density.groupPadding else 0.dp,
+            ),
+    ) { content() }
+}
+
+internal fun groupSliceShape(isFirst: Boolean, isLast: Boolean): CornerBasedShape {
+    val large = OpenCtvShapes.Large
+    val square = CornerSize(0.dp)
+    return large.copy(
+        topStart = if (isFirst) large.topStart else square,
+        topEnd = if (isFirst) large.topEnd else square,
+        bottomEnd = if (isLast) large.bottomEnd else square,
+        bottomStart = if (isLast) large.bottomStart else square,
+    )
+}
+
+/**
+ * État d'une ligne à option pour un lecteur d'écran. À poser sur la ligne : son icône (radio, case) et son interrupteur
+ * ne sont qu'un dessin, sans sémantique propre, donc rien n'est annoncé deux fois.
+ */
+fun Modifier.optionSemantics(role: Role, isOn: Boolean): Modifier = semantics { optionState(role, isOn) }
+
+internal fun SemanticsPropertyReceiver.optionState(role: Role, isOn: Boolean) {
+    this.role = role
+    val isExclusiveChoice = role == Role.RadioButton
+    if (isExclusiveChoice) selected = isOn else toggleableState = ToggleableState(isOn)
+}
+
+/**
  * Ligne focalisable : [icon], [label], [supporting] optionnel (deuxième ligne) et [trailing]
  * (valeur, interrupteur, chevron). [iconTint] colore l'icône de tête (couleur du contenu par défaut).
  * La ligne grandit avec son contenu : rien n'est découpé, sauf en densité `Compact` (textes sur une ligne, ellipse).
@@ -182,7 +241,6 @@ fun ListRow(
         isLabelSingleLine = isLabelSingleLine || density.isRowTextSingleLine,
         isSupportingSingleLine = density.isRowTextSingleLine,
         supporting = supporting,
-        supportingStyle = MaterialTheme.typography.bodyMedium,
         trailing = trailing,
     )
 }
@@ -201,7 +259,7 @@ fun ListSwitchRow(
         icon = icon,
         label = label,
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.optionSemantics(Role.Switch, isChecked),
         supporting = supporting,
         trailing = { Switch(checked = isChecked, onCheckedChange = null) },
     )
@@ -276,20 +334,22 @@ fun ListRadioRow(
     val style = LocalListGroupStyle.current
     ListRowLayout(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.optionSemantics(Role.RadioButton, isSelected),
         minHeight = RadioRowMinHeight,
         horizontalPadding = RadioRowHorizontalPadding,
         leading = { RadioMark(isSelected, style) },
         label = label,
         supporting = supporting,
-        supportingStyle = style.radioSupportingStyle(),
         trailing = {
             if (trailingText != null) Text(trailingText, style = MaterialTheme.typography.labelLarge, color = style.secondaryContent)
         },
     )
 }
 
-/** Case à cocher d'un sous-panneau : [onClick] bascule [isChecked] ; [supporting] précise la catégorie (compteur, effet). */
+/**
+ * Case à cocher (sous-panneau, avertissement de sécurité) : [onClick] bascule [isChecked] ; [supporting] précise la
+ * catégorie (compteur, effet).
+ */
 @Composable
 fun ListCheckRow(
     label: String,
@@ -298,10 +358,9 @@ fun ListCheckRow(
     modifier: Modifier = Modifier,
     supporting: String? = null,
 ) {
-    val style = LocalListGroupStyle.current
     ListRowLayout(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.optionSemantics(Role.Checkbox, isChecked),
         minHeight = RadioRowMinHeight,
         horizontalPadding = RadioRowHorizontalPadding,
         leading = {
@@ -313,7 +372,6 @@ fun ListCheckRow(
         },
         label = label,
         supporting = supporting,
-        supportingStyle = style.radioSupportingStyle(),
     )
 }
 
@@ -352,7 +410,6 @@ private fun ListRowLayout(
     leading: @Composable () -> Unit,
     label: String,
     supporting: String?,
-    supportingStyle: TextStyle,
     trailing: @Composable () -> Unit = {},
     isLabelSingleLine: Boolean = false,
     isSupportingSingleLine: Boolean = false,
@@ -384,7 +441,7 @@ private fun ListRowLayout(
                 if (supporting != null) {
                     Text(
                         supporting,
-                        style = supportingStyle,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = style.secondaryContent,
                         maxLines = if (isSupportingSingleLine) 1 else Int.MAX_VALUE,
                         overflow = if (isSupportingSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
