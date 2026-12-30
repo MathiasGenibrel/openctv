@@ -50,7 +50,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
@@ -79,6 +78,7 @@ import com.openctv.browser.core.designsystem.OpenCtvShapes
 import com.openctv.browser.core.designsystem.OpenCtvSnackbar
 import com.openctv.browser.core.designsystem.OpenCtvTheme
 import com.openctv.browser.core.designsystem.OverscanSafeArea
+import com.openctv.browser.core.designsystem.ReachLockup
 import com.openctv.browser.core.designsystem.asShape
 import com.openctv.browser.core.designsystem.focusRingBorder
 import com.openctv.browser.core.designsystem.morphBackground
@@ -305,14 +305,8 @@ private fun HomeHeader(
     historyModifier: Modifier = Modifier,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // Le nom fait partie du dessin : la description le donne au lecteur d'écran.
-        Icon(
-            painter = painterResource(R.drawable.ic_lockup),
-            contentDescription = stringResource(R.string.app_name),
-            tint = OpenCtvColors.Primary,
-            modifier = Modifier.size(width = 149.dp, height = 36.dp),
-        )
-        // Repère visuel de la version de développement, vide en release. Muet : la description ci-dessus le dit déjà.
+        ReachLockup()
+        // Repère visuel de la version de développement, vide en release. Muet : le verrouillage annonce déjà le nom.
         val variantLabel = stringResource(R.string.app_variant_label)
         val isVariantLabelShown = variantLabel.isNotEmpty()
         if (isVariantLabelShown) {

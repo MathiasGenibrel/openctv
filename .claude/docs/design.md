@@ -90,7 +90,7 @@ SemiBold vectorisée) : aucune police embarquée. Tracés convertis tels quels e
 | Bannière du lanceur, 320 × 180 dp | `101:6334` | `banner` | symbole et nom `#EADDFF` sur `#4F378B` |
 | Icône de l'app, 108 × 108 dp | `101:6339` | `ic_launcher` | symbole `#EADDFF` sur `#4F378B` |
 | Écran de démarrage, 108 × 108 dp | `101:6343` | `ic_splash` | symbole `primary`, sur le fond de la fenêtre (`surface`) |
-| En-tête de l'accueil, 149 × 36 dp | `101:6312` | `ic_lockup` | `primary` |
+| En-tête de l'accueil et écran d'attente de l'app (sous l'indicateur), 149 × 36 dp | `101:6312` | `ic_lockup` | `primary` |
 
 ## Écrans (node Figma → contenu)
 - **Accueil** `6-406` : en-tête (verrouillage Reach 149 × 36 dp `primary`, symbole + nom, cf. « Logo » ; « Dev » titleLarge à sa droite en debug ;
