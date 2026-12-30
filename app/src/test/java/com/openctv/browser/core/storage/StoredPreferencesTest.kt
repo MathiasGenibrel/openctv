@@ -157,6 +157,30 @@ class StoredPreferencesTest {
     }
 
     @Test
+    fun `Given a start page saved with its password by an old version When the app is updated Then it is read without it and the file is cleaned`() = runBlocking {
+        val startPage = stringPreferencesKey("start_page")
+        alreadyStored("settings") {
+            it[startPage] = "site:http://admin:secret@nas.local"
+            it[stringPreferencesKey("last_page")] = "http://admin:secret@nas.local/films"
+        }
+        val koin = koinApplication {
+            androidContext(context)
+            modules(module { single<DispatcherProvider> { TestDispatcherProvider(Dispatchers.IO) } }, settingsModule)
+        }.koin
+        val settings = koin.get<SettingsContract>()
+
+        val read = settings.settings.loaded()
+        assertThat(read.startPage).isEqualTo(StartPage.Site("http://nas.local"))
+        assertThat(read.lastPage).isEqualTo("http://nas.local/films")
+
+        settings.recordLastPage("https://arte.tv/")
+        withTimeout(5.seconds) { settings.settings.first { it is Resource.Success && it.data.lastPage == "https://arte.tv/" } }
+        assertThat(preferencesFile("settings").readBytes().decodeToString()).doesNotContain("secret")
+        assertThat(settings.settings.loaded().startPage).isEqualTo(StartPage.Site("http://nas.local"))
+        koin.close()
+    }
+
+    @Test
     fun `Given a corrupted security file When it is read Then nothing is allowed and the user can save a choice again`() = runBlocking {
         preferencesFile("corrupted").apply { parentFile?.mkdirs() }.writeBytes(byteArrayOf(0x7F, 0x13, 0x37, 0x00, 0x42))
         val nas = SiteException.Http("nas.maison")

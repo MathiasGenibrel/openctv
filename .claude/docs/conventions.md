@@ -122,7 +122,8 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   moteur poste `onPageStarted` sur le thread principal alors que les premières ressources sont déjà demandées sur un thread
   de fond : la page **demandée** fait foi pour les requêtes dont le `Referer` porte son hôte, la page affichée pour les
   autres. Le `Referer` seul ne suffit pas : pour une ressource d'un cadre ou d'une feuille de style tiers, c'est le tiers.
-  Une page demandée qui ne viendra pas doit être oubliée (`onNavigationAbandoned`) : fichier, lien, certificat ou pop-up refusé, et **tout
+  Une page demandée qui ne viendra pas doit être oubliée (`onNavigationAbandoned`) : fichier, lien, certificat ou pop-up refusé,
+  redirection vers HTTP, et **tout
   `stopLoading()`** (`PointerAwareWebView.onLoadingStopped`, câblé par la fabrique). Sinon une image protégée de son hôte passe pour
   elle, et la question du mot de passe revient sans fin.
 - **Service workers** : hors de toute WebView, donc verrouillés à part et une seule fois par la fabrique
@@ -245,6 +246,7 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   | Lien, formulaire, Précédent, Actualiser en attente | page d'avant + progression (`Loading`, `isPageShown`) | page d'avant |
   | Adresse saisie en attente | voile « Chargement de… » | adresse saisie |
   | Retour depuis une page en échec, en attente | voile « Chargement de… » | page où l'on recule, si elle est connue |
+  | Précédent depuis un avertissement, en attente | page d'avant, que l'avertissement recouvrait | page d'avant |
   | Validée | nouvelle page + progression | nouvelle page |
   | Arrêtée (Arrêter, Retour) ou abandonnée par le moteur | page d'avant ; sans page d'avant, écran d'erreur | page d'avant |
   | En erreur, avertissement | écran d'erreur | page en échec (Retour rend celle d'avant) |

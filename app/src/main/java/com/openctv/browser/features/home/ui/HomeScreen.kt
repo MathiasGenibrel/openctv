@@ -540,21 +540,11 @@ private fun EmptyFavorites(onAdd: () -> Unit, addModifier: Modifier, isUnavailab
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            text = stringResource(R.string.home_empty_title),
+            text = stringResource(if (isUnavailable) R.string.home_favorites_unavailable else R.string.home_empty_title),
             style = MaterialTheme.typography.headlineSmall,
             color = OpenCtvColors.OnSurface,
             textAlign = TextAlign.Center,
         )
-        // Erreur de stockage : mention discrète, l'accueil et la recherche restent utilisables.
-        if (isUnavailable) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.home_favorites_unavailable),
-                style = MaterialTheme.typography.bodyMedium,
-                color = OpenCtvColors.OnSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
         Spacer(Modifier.height(24.dp))
         OpenCtvButton(onClick = onAdd, modifier = addModifier) {
             Text(stringResource(R.string.home_empty_add))

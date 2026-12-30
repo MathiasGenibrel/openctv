@@ -629,4 +629,93 @@ class BrowserPendingNavigationTest {
         viewModel.assertCommands(BrowserCommand.Stop)
         assertThat((viewModel.pageState.value as PageState.Error).warning).isNotNull()
     }
+
+    // --- Formulaire envoyé avant la fin de la page
+
+    @Test
+    fun `Given a form sent while its page still loads When the server is slow Then Back cancels it and keeps the page`() = runTest {
+        val viewModel = pageAOnScreen()
+        viewModel.commit(siteB, canGoBack = true)
+        viewModel.onPageCommitVisible(siteB)
+
+        viewModel.onFormSent()
+        viewModel.onBack(canGoBack = true)
+
+        viewModel.assertCommands(BrowserCommand.Stop)
+        assertThat(viewModel.pageState.value).isEqualTo(PageState.Loaded("banque.fr"))
+    }
+
+    @Test
+    fun `Given a form sent while its page still loads When an http address is typed Then the form never replaces the warning`() = runTest {
+        val viewModel = pageAOnScreen()
+        viewModel.commit(siteB, canGoBack = true)
+        viewModel.onFormSent()
+
+        viewModel.onAddressChosen("http://neverssl.com/")
+
+        viewModel.assertCommands(BrowserCommand.Stop)
+    }
+
+    @Test
+    fun `Given a form sent while its page still loads When the page ends then the answer comes Then both are recorded`() = runTest {
+        val viewModel = pageAOnScreen()
+        viewModel.commit(siteB)
+        viewModel.onFormSent()
+
+        viewModel.onPageFinished(siteB)
+        viewModel.display(siteC, canGoBack = true)
+
+        assertThat(visited).containsExactly(siteB, siteC).inOrder()
+        assertThat(viewModel.pageState.value).isEqualTo(PageState.Loaded("france.tv"))
+    }
+
+    // --- Historique depuis un écran d'erreur ou d'avertissement
+
+    @Test
+    fun `Given a page that could not be reached When the user presses Back Then the loading screen names the previous page at once`() = runTest {
+        val viewModel = pageAOnScreen()
+        viewModel.onNavigationRequested(siteB)
+        viewModel.onLoadError(WebLoadError(siteB, LoadErrorCause.Unreachable))
+        viewModel.onUrlChanged(siteB, canGoBack = true, canGoForward = false)
+
+        viewModel.onBack(canGoBack = true)
+
+        viewModel.assertCommands(BrowserCommand.GoBack)
+        assertThat(viewModel.pageState.value).isEqualTo(PageState.Loading("nas.maison", 0f))
+        viewModel.assertPageAIsCurrent()
+
+        viewModel.display(pageA)
+        assertThat(viewModel.pageState.value).isEqualTo(PageState.Loaded("nas.maison"))
+    }
+
+    @Test
+    fun `Given a previous page that fails too When the user came back from an error Then its own error shows`() = runTest {
+        val viewModel = pageAOnScreen()
+        viewModel.onLoadError(WebLoadError(siteB, LoadErrorCause.Unreachable))
+        viewModel.onUrlChanged(siteB, canGoBack = true, canGoForward = false)
+        viewModel.onBack(canGoBack = true)
+
+        viewModel.onLoadError(WebLoadError(pageA, LoadErrorCause.Unreachable))
+
+        assertThat(viewModel.pageState.value).isEqualTo(PageState.Error("nas.maison", LoadErrorCause.Unreachable))
+    }
+
+    @Test
+    fun `Given a warning over a page When the user chooses Previous in the bar Then the page is shown while the previous one loads`() = runTest {
+        val viewModel = pageAOnScreen(canGoBack = true)
+        viewModel.onAddressChosen("http://neverssl.com/")
+        viewModel.toggleWarningOptions()
+
+        viewModel.goBack()
+
+        viewModel.assertCommands(BrowserCommand.GoBack)
+        assertThat(viewModel.pageState.value).isEqualTo(PageState.Loaded("nas.maison"))
+        viewModel.assertPageAIsCurrent()
+        assertThat(viewModel.layers.value.isWarningOptionsOpen).isFalse()
+
+        // Site monopage : la page précédente arrive sans nouveau document.
+        viewModel.onUrlChanged("http://nas.maison/films", canGoBack = false, canGoForward = true)
+        assertThat(viewModel.pageState.value).isEqualTo(PageState.Loaded("nas.maison"))
+        assertThat(viewModel.pageUrl.value).isEqualTo("http://nas.maison/films")
+    }
 }

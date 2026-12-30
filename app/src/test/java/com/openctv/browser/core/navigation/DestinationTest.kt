@@ -69,4 +69,13 @@ class DestinationTest {
         assertThat(Destination.decode("search:Browse:Browser:https://arte.tv")).isEqualTo(Destination.Home)
         assertThat(Destination.decode("unknown")).isEqualTo(Destination.Home)
     }
+
+    @Test
+    fun `Given an old history entry that holds a password When the activity is saved Then the password is left out`() {
+        val url = "http://admin:secret@192.168.1.10/"
+
+        assertThat(roundTrip(Destination.Browser(url))).isEqualTo(Destination.Browser("http://192.168.1.10/"))
+        assertThat(roundTrip(Destination.Browser(url, openedFromHistoryEntry = 7)))
+            .isEqualTo(Destination.Browser("http://192.168.1.10/", openedFromHistoryEntry = 7))
+    }
 }

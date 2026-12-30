@@ -1,6 +1,7 @@
 package com.openctv.browser.core.navigation
 
 import androidx.compose.runtime.saveable.Saver
+import com.openctv.browser.core.security.WebAddress
 import com.openctv.browser.core.webview.WebNavigationPolicy
 
 /**
@@ -63,9 +64,11 @@ sealed interface Destination {
             Home -> HomeToken
             Settings -> SettingsToken
             is History -> destination.focusedEntryId?.let { HistoryEntryPrefix + it } ?: HistoryToken
-            is Browser -> destination.openedFromHistoryEntry
-                ?.let { BrowserFromHistoryPrefix + it + ":" + destination.url }
-                ?: (BrowserPrefix + destination.url)
+            is Browser -> {
+                // Une ancienne entrée de l'historique peut porter un mot de passe : jamais dans l'état sauvegardé.
+                val url = WebAddress.withoutCredentials(destination.url)
+                destination.openedFromHistoryEntry?.let { "$BrowserFromHistoryPrefix$it:$url" } ?: (BrowserPrefix + url)
+            }
         }
 
         /** Jeton inconnu (ancienne sauvegarde, dont l'ex-destination « search: ») : accueil. */

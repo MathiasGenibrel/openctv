@@ -12,6 +12,8 @@ import org.junit.Test
 class FieldExitTest {
     private val left = AndroidKeyEvent.KEYCODE_DPAD_LEFT
     private val right = AndroidKeyEvent.KEYCODE_DPAD_RIGHT
+    private val up = AndroidKeyEvent.KEYCODE_DPAD_UP
+    private val down = AndroidKeyEvent.KEYCODE_DPAD_DOWN
 
     private fun press(code: Int, repeat: Int = 0) = KeyEvent(
         mockk<AndroidKeyEvent> {
@@ -40,5 +42,13 @@ class FieldExitTest {
     @Test
     fun `Given Right held through the text When its end is reached Then the focus stays in the field`() {
         assertThat(fieldExitOf(press(right, repeat = 4), TextRange(3), textLength = 3)).isNull()
+    }
+
+    @Test
+    fun `Given a field prefilled and selected or being edited When the user presses Up or Down Then the focus always leaves it`() {
+        listOf(TextRange(0, 3), TextRange(1), TextRange(3)).forEach { selection ->
+            assertThat(fieldExitOf(press(up), selection, textLength = 3)).isEqualTo(FocusDirection.Up)
+            assertThat(fieldExitOf(press(down), selection, textLength = 3)).isEqualTo(FocusDirection.Down)
+        }
     }
 }

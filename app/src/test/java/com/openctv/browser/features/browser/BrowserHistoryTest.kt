@@ -290,6 +290,46 @@ class BrowserHistoryTest {
     }
 
     @Test
+    fun `Given a page still loading When it finishes under a warning and the user returns to it Then it is recorded`() = runTest {
+        val viewModel = viewModel()
+        viewModel.onPageStarted(url)
+        viewModel.onUrlChanged(url, canGoBack = false, canGoForward = false)
+        viewModel.onTitleChanged("Arte")
+        viewModel.onAddressChosen("http://nas.maison/")
+
+        viewModel.onPageFinished(url)
+        viewModel.returnToSafety(canGoBack = false)
+
+        assertThat(visits.recorded).containsExactly(url to "Arte")
+        assertThat(lastPages).containsExactly(url)
+    }
+
+    @Test
+    fun `Given a page that failed after its address was committed When the engine finishes it Then nothing is recorded`() = runTest {
+        val viewModel = viewModel()
+        viewModel.onLoadError(WebLoadError(url, LoadErrorCause.Unreachable))
+        viewModel.onUrlChanged(url, canGoBack = false, canGoForward = false)
+
+        viewModel.onPageFinished(url)
+
+        assertThat(visits.recorded).isEmpty()
+        assertThat(lastPages).isEmpty()
+    }
+
+    @Test
+    fun `Given an old entry that holds a password When it is opened again Then the password is neither shown nor written`() = runTest {
+        val viewModel = BrowserViewModel(
+            "https://admin:secret@nas.maison/", bookmarks, onPageVisited = { lastPages += it }, pageVisits = visits,
+        )
+        viewModel.onWebViewReady()
+        viewModel.commands.test { assertThat(awaitItem()).isEqualTo(BrowserCommand.Load("https://nas.maison/")) }
+        viewModel.onHistoryEntryChosen("https://admin:secret@nas.maison/films/")
+
+        assertThat(viewModel.pageUrl.value).isEqualTo("https://nas.maison/films/")
+        viewModel.commands.test { assertThat(awaitItem()).isEqualTo(BrowserCommand.Load("https://nas.maison/films/")) }
+    }
+
+    @Test
     fun `Given the menu is open When the user opens the history Then the menu closes and the history is the top layer`() = runTest {
         val viewModel = viewModel()
         viewModel.enterInterfaceMode()

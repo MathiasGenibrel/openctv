@@ -157,4 +157,23 @@ class BrowserRefusedContentTest {
         assertThat(viewModel.pageState.value).isEqualTo(warning)
         assertThat(viewModel.notice.value).isNull()
     }
+
+    @Test
+    fun `Given a retry stopped then Back to the page before When that page meets a file or an app link Then it stays on screen`() {
+        val viewModel = openedOn(page).apply { showPage(page) }
+        viewModel.onNavigationRequested("https://resto.example/", isRedirect = false, hasGesture = true)
+        viewModel.onLoadError(WebLoadError("https://resto.example/", LoadErrorCause.Unreachable))
+        viewModel.onUrlChanged("https://resto.example/", canGoBack = true, canGoForward = false)
+        viewModel.retry()
+        viewModel.onReloadOrStop()
+        viewModel.onBack(canGoBack = true)
+        viewModel.showPage(page)
+
+        viewModel.onContentRefused(RefusedContent.Link, hasGesture = false)
+        assertThat(viewModel.notice.value).isNull()
+        viewModel.onContentRefused(RefusedContent.File, hasGesture = true)
+
+        assertThat(viewModel.pageState.value).isEqualTo(PageState.Loaded("arte.tv"))
+        assertThat(viewModel.notice.value).isEqualTo(BrowserNotice.ContentRefused(RefusedContent.File))
+    }
 }

@@ -4,6 +4,7 @@ import com.openctv.browser.core.common.Resource
 import com.openctv.browser.core.history.PageVisitsContract
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import com.openctv.browser.core.security.SiteHost
+import com.openctv.browser.core.security.WebAddress.withoutCredentials
 import com.openctv.browser.core.webview.HttpAuthRequest
 import com.openctv.browser.core.webview.LoadErrorCause
 import com.openctv.browser.core.webview.NavigationDecision
@@ -47,12 +48,12 @@ class PageSession(
     private val closeWarningOptions: () -> Unit,
     private val send: (BrowserCommand) -> Unit,
 ) : WebPageListener {
-    private val _pageUrl = MutableStateFlow(initialUrl)
+    private val _pageUrl = MutableStateFlow(withoutCredentials(initialUrl))
 
     /**
      * Adresse dont parle l'écran : la page visible, suivie aussi dans les applications monopage ([onUrlChanged]), ou celle
      * qui la recouvre (voile de chargement, erreur, avertissement). Un lien suivi n'y change rien tant que le moteur ne l'a
-     * pas validé. Cadenas, favori, zoom et mode de navigation en découlent.
+     * pas validé. Cadenas, favori, zoom et mode de navigation en découlent. Jamais d'identifiants : elle s'affiche et s'écrit.
      */
     val pageUrl: StateFlow<String> = _pageUrl.asStateFlow()
 
@@ -89,7 +90,10 @@ class PageSession(
     /** Navigation demandée, pas encore validée par le moteur ; `null` = aucune. Affichée si [_pageState] est `Loading`. */
     private var pendingNavigation: PendingNavigation? = null
 
-    /** L'écran d'erreur affiché remplace une navigation que le moteur a abandonnée sans dire pourquoi ([onContentRefused]). */
+    /**
+     * L'écran d'erreur affiché remplace une navigation que le moteur a abandonnée sans dire pourquoi ([onContentRefused]).
+     * Significatif en [PageState.Error] seulement.
+     */
     private var isAbandonedWithoutPage = false
     private var announceJob: Job? = null
     private var relaunchJob: Job? = null
@@ -106,7 +110,7 @@ class PageSession(
     private var isPageForgotten = false
 
     /** Adresse de la page en échec affichée par l'écran d'erreur (significative en [PageState.Error] seulement). */
-    private var failedUrl: String = initialUrl
+    private var failedUrl: String = _pageUrl.value
 
     private val _webViewGeneration = MutableStateFlow(0)
 
@@ -128,7 +132,7 @@ class PageSession(
 
     private val pageTextFocus = PageTextFocus()
 
-    private val _pageState = MutableStateFlow(freshStateFor(initialUrl))
+    private val _pageState = MutableStateFlow(freshStateFor(_pageUrl.value))
     val pageState: StateFlow<PageState> = _pageState.asStateFlow()
 
     /** Une page est affichée, pas un écran d'erreur ou d'avertissement. */
@@ -214,7 +218,9 @@ class PageSession(
      * Chemin de toute adresse ouverte par l'app : `loadUrl` contourne `shouldOverrideUrlLoading`, la politique est donc appliquée
      * ici ([freshStateFor]), comme dans [relaunchLink].
      */
-    fun load(url: String) {
+    fun load(address: String) {
+        // Ancienne entrée de l'historique ou ancien favori : le panneau de connexion redemandera le mot de passe.
+        val url = withoutCredentials(address)
         // Déjà demandée (favori appelé deux fois) : la redemander annulerait la première, dont la fin tromperait l'écran.
         if (pendingNavigation?.url == url && _pageState.value.isVeiled) return
         pageQuestions.closeAll()
@@ -271,6 +277,10 @@ class PageSession(
         val url = urlUnderError ?: return
         val isPageLost = committedUrl == null
         if (isPageLost) return load(url)
+        uncoverPage(url)
+    }
+
+    private fun uncoverPage(url: String) {
         closeWarningOptions()
         _pageUrl.value = url
         _pageState.value = PageState.Loaded(siteLabelOf(url))
@@ -331,10 +341,22 @@ class PageSession(
     /** Précédent, Suivant ou Retour : cette attente remplace celle en cours, dont la fin n'aura plus rien à dire à l'écran. */
     private fun awaitHistoryPage(isGoingBack: Boolean) {
         // Page validée qui charge encore : c'est elle qui se termine ou est remplacée, il n'y a pas d'autre attente à suivre.
-        val isNothingAwaited = pendingNavigation == null && _pageState.value !is PageState.Loaded
+        val isNothingAwaited = pendingNavigation == null && _pageState.value is PageState.Loading
         if (isNothingAwaited) return
         pendingNavigation = PendingNavigation(isShownPageLoading = isShownPageLoading, isGoingBack = isGoingBack)
+        if (!isPageDisplayed) leaveErrorScreen()
         if (_pageState.value.isVeiled) dropRequestedAddress(isGoingBack)
+    }
+
+    /**
+     * L'écran d'erreur ou d'avertissement est quitté pour une autre page de l'historique : resté tel quel jusqu'à sa réponse, il
+     * laisserait croire que la touche n'a rien fait. La page intacte qu'il recouvrait revient ; sans elle, le voile.
+     */
+    private fun leaveErrorScreen() {
+        val url = intactPageUrl
+        if (url != null) return uncoverPage(url)
+        closeWarningOptions()
+        _pageState.value = PageState.Loading(siteLabelOf(_pageUrl.value), progress = 0f)
     }
 
     /**
@@ -410,6 +432,8 @@ class PageSession(
 
     override fun onPageStarted(url: String) {
         pageQuestions.onNewPage()
+        // Page de l'historique arrivée sous un avertissement : il n'est plus affiché, ses options non plus.
+        closeWarningOptions()
         pendingNavigation = null
         pageTextFocus.onPageInteraction()
         pageTitle = ""
@@ -528,8 +552,12 @@ class PageSession(
      */
     override fun onPageFinished(url: String) {
         val state = _pageState.value
-        // Après une erreur, WebView termine quand même « la page » (sa page d'erreur interne).
-        if (state is PageState.Error) return
+        // Après une erreur, WebView termine quand même « la page » (sa page d'erreur interne). La page intacte dessous, elle, a
+        // bien été vue : Retour la rendra sans la recharger, donc sans autre occasion de l'enregistrer.
+        if (state is PageState.Error) {
+            if (isSameAddress(url, intactPageUrl)) recordLoadedPage(url)
+            return
+        }
         val pending = pendingNavigation.takeIf { state is PageState.Loading }
         when {
             pending == null -> if (isSameAddress(url, _pageUrl.value)) {
@@ -586,7 +614,7 @@ class PageSession(
      */
     override fun onContentRefused(content: RefusedContent, hasGesture: Boolean) {
         // Le moteur a pu annoncer l'arrêt (100 %) avant sa cause : l'écran d'erreur déjà affiché dit alors pourquoi.
-        if (isAbandonedWithoutPage) return onLoadError(WebLoadError(_pageUrl.value, content.errorCause))
+        if (isAbandonedWithoutPage && !isPageDisplayed) return onLoadError(WebLoadError(_pageUrl.value, content.errorCause))
         val isAddressAwaited = pendingNavigation != null && _pageState.value.isVeiled
         val isExpectedByUser = isAddressAwaited || hasGesture
         if (!isPageDisplayed || !isExpectedByUser) return
@@ -639,8 +667,10 @@ class PageSession(
         return true
     }
 
+    /** Envoyé d'une page finie, un formulaire s'annonce par sa progression ; d'une page qui charge encore, seulement ici. */
     override fun onFormSent() {
-        pendingNavigation = pendingNavigation?.replacedByForm()
+        val isSentWhileLoading = pendingNavigation == null && isShownPageLoading
+        pendingNavigation = if (isSentWhileLoading) PendingNavigation(isShownPageLoading = true) else pendingNavigation?.replacedByForm()
     }
 
     override fun onUnverifiedCertificateAccepted(url: String) {

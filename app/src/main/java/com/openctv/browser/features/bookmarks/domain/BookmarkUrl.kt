@@ -1,23 +1,11 @@
 package com.openctv.browser.features.bookmarks.domain
 
+import com.openctv.browser.core.security.WebAddress.withoutCredentials
 import java.net.URI
 import java.net.URLDecoder
 
 /** Comparaison et nom des adresses de favoris. Un favori garde l'adresse exacte de sa page, hors [withoutCredentials]. */
 object BookmarkUrl {
-    private val AuthorityEnd = charArrayOf('/', '\\', '?', '#')
-
-    /** [url] sans son `utilisateur:motdepasse@` éventuel, qui ne doit pas rester sur la TV ; tout le reste est conservé tel quel. */
-    fun withoutCredentials(url: String): String {
-        val schemeEnd = url.indexOf("://")
-        if (schemeEnd < 0) return url
-        val start = schemeEnd + "://".length
-        val end = url.indexOfAny(AuthorityEnd, start).takeIf { it >= 0 } ?: url.length
-        // Le dernier `@` avant le chemin, comme pour le moteur : le mot de passe peut en contenir un.
-        val authority = url.substring(start, end)
-        return url.replaceRange(start, end, authority.substringAfterLast('@'))
-    }
-
     /**
      * Deux écritures de la même page donnent la même adresse :
      * - espaces autour retirés, schéma et hôte en minuscules ;

@@ -1,6 +1,7 @@
 package com.openctv.browser.features.bookmarks
 
 import com.google.common.truth.Truth.assertThat
+import com.openctv.browser.core.security.WebAddress
 import com.openctv.browser.features.bookmarks.domain.BookmarkUrl
 import org.junit.Test
 
@@ -123,7 +124,7 @@ class BookmarkUrlTest {
         )
 
         kept.forEach { (address, expected) ->
-            assertThat(BookmarkUrl.withoutCredentials(address)).isEqualTo(expected)
+            assertThat(WebAddress.withoutCredentials(address)).isEqualTo(expected)
             assertThat(BookmarkUrl.key(address)).isEqualTo(BookmarkUrl.key(expected))
         }
     }

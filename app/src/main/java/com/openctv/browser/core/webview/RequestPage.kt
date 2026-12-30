@@ -37,7 +37,8 @@ class RequestPage {
     }
 
     /**
-     * La page demandée n'arrivera pas (fichier, lien ou certificat refusé, pop-up refusé qui l'a remplacée, chargement arrêté) :
+     * La page demandée n'arrivera pas (fichier, lien ou certificat refusé, redirection vers HTTP, pop-up refusé qui l'a
+     * remplacée, chargement arrêté) :
      * la page affichée reste la bonne.
      */
     fun onNavigationAbandoned() {

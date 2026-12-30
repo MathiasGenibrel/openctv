@@ -1,6 +1,7 @@
 package com.openctv.browser.features.bookmarks.domain
 
 import com.openctv.browser.core.common.Resource
+import com.openctv.browser.core.security.WebAddress
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -8,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
  *
  * Exposé dans `domain/` pour que les autres features (accueil, navigation, réglages) le consomment
  * sans importer `data/`. L'adresse d'un favori est gardée telle quelle, sauf ses identifiants
- * ([BookmarkUrl.withoutCredentials]) ; deux écritures de la même page (`www.`, `http`/`https`, `/` final) désignent le même
+ * ([WebAddress.withoutCredentials]) ; deux écritures de la même page (`www.`, `http`/`https`, `/` final) désignent le même
  * favori ([BookmarkUrl.key]).
  *
  * Les flux sont réactifs : `Loading` une seule fois à l'abonnement, puis un `Success` à chaque

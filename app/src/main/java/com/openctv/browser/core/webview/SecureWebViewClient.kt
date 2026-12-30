@@ -14,6 +14,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.openctv.browser.core.security.SecurityExceptionsContract
 import com.openctv.browser.core.security.SiteHost
+import com.openctv.browser.core.security.WebAddress.withoutCredentials
 import java.io.ByteArrayInputStream
 
 /**
@@ -28,7 +29,8 @@ import java.io.ByteArrayInputStream
  *
  * Fichier à télécharger ou lien vers une autre application : rien n'est lancé, l'écran le dit ([RefusedContent]). Pop-up
  * publicitaire : la page n'a qu'une fenêtre et serait remplacée, il est donc refusé ([isAdPopup]).
- * Mot de passe HTTP : demandé à l'utilisateur pour l'hôte de la page seulement ([HttpAuthRequest]).
+ * Mot de passe HTTP : demandé à l'utilisateur pour l'hôte de la page seulement ([HttpAuthRequest]). Celui qu'un lien porte dans
+ * son adresse reste au moteur : l'écran, et tout ce qu'il enregistre, reçoit l'adresse [withoutCredentials].
  *
  * Masquage des bandeaux de cookies (seconde exception à l'interdiction d'`evaluateJavascript`, cf. [CosmeticStyleScript]) :
  * décidé par [CosmeticStyleGate], évalué au premier rendu de la page (`onPageCommitVisible`, sinon `onPageFinished`).
@@ -79,7 +81,11 @@ class SecureWebViewClient(
             // Seule une navigation réellement suivie (lien, redirection) devient le cadre principal attendu.
             NavigationDecision.Allow -> false.also { if (request.isForMainFrame) onNavigationFollowed(requestUrl, request) }
             NavigationDecision.Refuse -> true.also { if (request.isForMainFrame) onLinkRefused(requestUrl, isFromClick(request)) }
-            is NavigationDecision.WarnHttp -> true.also { warnInsecureHttp(decision.warningFor(requestUrl)) }
+            is NavigationDecision.WarnHttp -> true.also {
+                // Redirection vers HTTP : la page HTTPS demandée ne viendra pas non plus.
+                requestPage.onNavigationAbandoned()
+                warnInsecureHttp(decision.warningFor(requestUrl))
+            }
         }
     }
 
@@ -96,7 +102,9 @@ class SecureWebViewClient(
     private fun onNavigationFollowed(url: String, request: WebResourceRequest) {
         onRequest(url, isMainFrame = true)
         if (!request.isRedirect) isNavigationFromClick = request.hasGesture()
-        listener.onNavigationRequested(url, request.isRedirect, isNavigationFromClick)
+        val shownUrl = withoutCredentials(url)
+        if (shownUrl != url) httpAuthMemory.onPasswordGiven()
+        listener.onNavigationRequested(shownUrl, request.isRedirect, isNavigationFromClick)
     }
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -171,14 +179,14 @@ class SecureWebViewClient(
         requestPage.onPageStarted(url)
         (view as? PointerAwareWebView)?.onNewPage()
         cosmeticStyle.onPageStarted(url)
-        listener.onPageStarted(url)
+        listener.onPageStarted(withoutCredentials(url))
         onCertificateCheck(view, url, check)
     }
 
     override fun onPageCommitVisible(view: WebView, url: String) {
         if (isRendererGone) return
         reportTitle(view, url)
-        listener.onPageCommitVisible(url)
+        listener.onPageCommitVisible(withoutCredentials(url))
         applyStyle(view, url)
     }
 
@@ -186,7 +194,7 @@ class SecureWebViewClient(
         if (isRendererGone) return
         if (url == refusedUrl) return
         reportTitle(view, url)
-        listener.onPageFinished(url)
+        listener.onPageFinished(withoutCredentials(url))
         applyStyle(view, url)
         // Le certificat de la page n'est pas forcément connu dès onPageStarted : seconde vérification.
         val check = guard.checkShownPage(url) { CertificateDetails.of(view.certificate).fingerprint }
@@ -222,19 +230,20 @@ class SecureWebViewClient(
     }
 
     private fun warnInsecureHttp(warning: SecurityWarning.InsecureHttp) {
-        listener.onLoadError(WebLoadError(warning.url, LoadErrorCause.Unknown, warning))
+        val url = withoutCredentials(warning.url)
+        listener.onLoadError(WebLoadError(url, LoadErrorCause.Unknown, warning.copy(url = url)))
     }
 
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
         if (isRendererGone) return
-        listener.onUrlChanged(url, view.canGoBack(), view.canGoForward())
+        listener.onUrlChanged(withoutCredentials(url), view.canGoBack(), view.canGoForward())
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         if (isRendererGone) return
         if (request.isForMainFrame) {
             cosmeticStyle.onMainFrameBlocked(request.url.toString())
-            listener.onLoadError(WebLoadError(request.url.toString(), loadErrorCauseOf(error.errorCode)))
+            listener.onLoadError(WebLoadError(withoutCredentials(request.url.toString()), loadErrorCauseOf(error.errorCode)))
         }
     }
 
@@ -252,15 +261,16 @@ class SecureWebViewClient(
         handler.cancel()
         requestPage.onNavigationAbandoned()
         cosmeticStyle.onMainFrameBlocked(error.url)
+        val url = withoutCredentials(error.url)
         val warning = SecurityWarning.InvalidCertificate(
-            url = error.url,
+            url = url,
             host = SiteHost.of(error.url),
             problem = certificateProblemOf(error.primaryError, certificate.validFrom, certificate.validUntil),
             issuedTo = certificate.issuedTo,
             validUntil = certificate.validUntil,
             fingerprint = certificate.fingerprint,
         )
-        listener.onLoadError(WebLoadError(error.url, LoadErrorCause.InvalidCertificate, warning))
+        listener.onLoadError(WebLoadError(url, LoadErrorCause.InvalidCertificate, warning))
     }
 
     /**

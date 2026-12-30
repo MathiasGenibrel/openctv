@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentDataType
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -106,8 +105,7 @@ fun DpadTextField(
                         if (isEditing) keyboard?.show() else isEditing = true
                         return@onPreviewKeyEvent true
                     }
-                    val exit = verticalExitOf(event) ?: fieldExitOf(event, value.selection, value.text.length)
-                    exit?.let(focusManager::moveFocus) ?: false
+                    fieldExitOf(event, value.selection, value.text.length)?.let(focusManager::moveFocus) ?: false
                 },
             decorationBox = { inner ->
                 if (value.text.isEmpty()) {
@@ -128,17 +126,4 @@ private fun KeyEvent.opensKeyboard(isEditing: Boolean): Boolean {
     val isEnter = key == Key.Enter || key == Key.NumPadEnter
     val isOk = key == Key.DirectionCenter || (isEnter && !isEditing)
     return isOk && type == KeyEventType.KeyDown
-}
-
-/**
- * Haut et Bas quittent toujours un champ d'une seule ligne. Compose ne le fait que pour certaines télécommandes : pour les
- * autres, le champ garderait la touche sans rien en faire.
- */
-private fun verticalExitOf(event: KeyEvent): FocusDirection? {
-    if (event.type != KeyEventType.KeyDown) return null
-    return when (event.key) {
-        Key.DirectionUp -> FocusDirection.Up
-        Key.DirectionDown -> FocusDirection.Down
-        else -> null
-    }
 }

@@ -20,6 +20,19 @@ object WebAddress {
     private val ExplicitScheme = Regex("^([A-Za-z][A-Za-z0-9+.-]*)://")
     private val WebSchemes = setOf("http", "https")
     private const val MaxPort = 65535
+    private val AuthorityEnd = charArrayOf('/', '\\', '?', '#')
+
+    /**
+     * Adresse complète [url] sans son `utilisateur:motdepasse@` éventuel, qui ne doit ni s'afficher ni rester sur la TV ; tout
+     * le reste est conservé tel quel. Pour une adresse déjà ouverte ou stockée : une saisie passe par [fromInput].
+     */
+    fun withoutCredentials(url: String): String {
+        val schemeEnd = url.indexOf("://")
+        if (schemeEnd < 0) return url
+        val start = schemeEnd + "://".length
+        val end = url.indexOfAny(AuthorityEnd, start).takeIf { it >= 0 } ?: url.length
+        return url.replaceRange(start, end, siteOf(url.substring(start, end)))
+    }
 
     /** Adresse `http`/`https` désignée par [raw], sans identifiants ; `null` si ce n'en est pas une. */
     fun fromInput(raw: String): String? {
@@ -31,7 +44,7 @@ object WebAddress {
         if (scheme != null) return asExplicitWebAddress(input, scheme)
 
         val authority = authorityOf(input)
-        val site = if (hasCredentials(authority)) withoutCredentials(authority) else authority
+        val site = if (hasCredentials(authority)) siteOf(authority) else authority
         val host = hostOf(site) ?: return null
         val isLocal = isHttpByDefaultHost(host)
         val defaultScheme = if (isLocal) "http" else "https"
@@ -43,15 +56,16 @@ object WebAddress {
         if (!isWebScheme) return null
         val address = input.substring(scheme.range.last + 1)
         val authority = authorityOf(address)
-        val site = withoutCredentials(authority)
+        val site = siteOf(authority)
         val hasHost = hostOf(site, lenient = true) != null
         return if (hasHost) "${scheme.value}$site${address.substring(authority.length)}" else null
     }
 
     /**
      * Saisie qui n'est pas une adresse, mais dont une partie peut être un mot de passe : `http://admin:mot de passe@nas/`,
-     * `http://admin:a/b@nas/` (le `/` coupe l'hôte), `admin:secret@nas`. Un `@` après un hôte lisible
-     * (`https://youtube.com/@arte en direct`) n'annonce pas d'identifiants.
+     * `http://admin:a/b@nas/` (le `/` coupe l'hôte), `admin:secret@nas`, `admin:a#b@nas`. Un `@` après un hôte lisible
+     * (`https://youtube.com/@arte en direct`) n'annonce pas d'identifiants. Sans schéma, une saisie avec des espaces reste une
+     * recherche : rien ne distingue `admin:mon code@nas` de `rendez-vous : nom@exemple.com`.
      */
     fun mayHoldCredentials(raw: String): Boolean {
         val input = raw.trim()
@@ -62,12 +76,12 @@ object WebAddress {
             return '@' in address && !isHostReadable
         }
         val hasWhitespace = input.any(Char::isWhitespace)
-        return !hasWhitespace && hasCredentials(authorityOf(input))
+        return !hasWhitespace && hasCredentials(input)
     }
 
     /** `utilisateur:motdepasse@…` tapé sans schéma ; ni une adresse e-mail (`nom@exemple.com`), ni `mailto:`, ni `from:@compte`. */
-    private fun hasCredentials(authority: String): Boolean {
-        val credentials = authority.substringBeforeLast('@', missingDelimiterValue = "")
+    private fun hasCredentials(input: String): Boolean {
+        val credentials = input.substringBeforeLast('@', missingDelimiterValue = "")
         val user = credentials.substringBefore(':', missingDelimiterValue = "")
         val password = credentials.substringAfter(':', missingDelimiterValue = "")
         val isMailLink = user.equals("mailto", ignoreCase = true)
@@ -75,7 +89,7 @@ object WebAddress {
     }
 
     /** L'hôte suit le **dernier** `@`, comme pour le moteur : `http://arte.tv@evil.example` ouvre et affiche `evil.example`. */
-    private fun withoutCredentials(authority: String): String = authority.substringAfterLast('@')
+    private fun siteOf(authority: String): String = authority.substringAfterLast('@')
 
     private fun authorityOf(text: String): String = text.takeWhile { it != '/' && it != '?' && it != '#' }
 

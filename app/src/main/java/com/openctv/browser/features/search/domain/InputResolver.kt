@@ -10,7 +10,8 @@ import com.openctv.browser.features.settings.domain.SearchEngine
  * - saisie illisible qui peut contenir un mot de passe (`http://admin:a/b@nas/`) : [ResolvedInput.Invalid] ;
  * - tout le reste (mots, espaces, `nom@exemple.com`, autres schémas comme `javascript:` ou `file://`) : recherche.
  *
- * Des identifiants tapés ne quittent donc jamais la saisie : ni ouverts, ni affichés, ni cherchés, ni mémorisés.
+ * Des identifiants tapés ne quittent donc jamais la saisie : ni ouverts, ni affichés, ni cherchés, ni mémorisés. Seule
+ * exception, indiscernable d'une phrase : un mot de passe avec des espaces, tapé sans schéma ([WebAddress.mayHoldCredentials]).
  */
 object InputResolver {
     private val Whitespace = Regex("\\s+")

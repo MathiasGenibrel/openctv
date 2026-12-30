@@ -350,11 +350,12 @@ class SecureWebViewClientTest {
     }
 
     @Test
-    fun `Given a protected page given up on, stopped, refused for its certificate or lost to an ad popup When the page still on screen loads an image of its host Then no question comes back`() {
+    fun `Given a protected page given up on, stopped, refused, sent to http or lost to an ad popup When the page still on screen loads an image of its host Then no question comes back`() {
         val endings = listOf<() -> Unit>(
             { askPassword(mockk(relaxed = true), "nas.maison")!!.cancel() },
             { webView.stopLoading() },
             { client.onReceivedSslError(webView, sslHandler, sslErrorOn(nasUrl)) },
+            { client.shouldOverrideUrlLoading(webView, webRequest("http://nas.maison/", isMainFrame = true, isRedirect = true)) },
             { client.shouldOverrideUrlLoading(webView, webRequest(adUrl, isMainFrame = true, hasGesture = true)) },
         )
         every { interceptor.refusesPopup(adUrl, url) } returns true
@@ -505,5 +506,50 @@ class SecureWebViewClientTest {
 
         verify(exactly = 0) { interceptor.refusesPopup(any(), any()) }
         verify(exactly = 0) { listener.onAdPopupRefused(any()) }
+    }
+
+    @Test
+    fun `Given a link that holds a password When it is followed and loads Then the screen never receives the password`() {
+        val link = "https://admin:secret@nas.maison/"
+
+        client.shouldOverrideUrlLoading(webView, webRequest(link, isMainFrame = true, hasGesture = true))
+        client.onPageStarted(webView, link, null)
+        client.doUpdateVisitedHistory(webView, link, false)
+        client.onPageCommitVisible(webView, link)
+        client.onPageFinished(webView, link)
+
+        verifyOrder {
+            listener.onNavigationRequested(nasUrl, isRedirect = false, hasGesture = true)
+            listener.onPageStarted(nasUrl)
+            listener.onUrlChanged(nasUrl, any(), any())
+            listener.onPageCommitVisible(nasUrl)
+            listener.onPageFinished(nasUrl)
+        }
+    }
+
+    @Test
+    fun `Given a link that holds a password When its page is refused or fails Then the warning and the error never show the password`() {
+        val request = webRequest("https://admin:secret@nas.maison/", isMainFrame = true)
+        client.shouldOverrideUrlLoading(webView, webRequest("http://admin:secret@192.168.1.10/", isMainFrame = true, hasGesture = true))
+        client.shouldInterceptRequest(webView, request)
+        client.onReceivedSslError(webView, sslHandler, sslErrorOn("https://admin:secret@nas.maison/"))
+        client.onReceivedError(webView, request, mockk(relaxed = true))
+
+        val errors = mutableListOf<WebLoadError>()
+        verify(exactly = 3) { listener.onLoadError(capture(errors)) }
+        assertThat(errors.map { it.url }).containsExactly(httpUrl, nasUrl, nasUrl).inOrder()
+        assertThat(errors.mapNotNull { it.warning?.url }).containsExactly(httpUrl, nasUrl).inOrder()
+    }
+
+    @Test
+    fun `Given a link that holds a password When the user leaves the app Then the engine forgets it`() {
+        client.shouldOverrideUrlLoading(webView, webRequest(url, isMainFrame = true, hasGesture = true))
+        httpAuthMemory.forgetOnExit()
+        assertThat(isProcessEnded).isFalse()
+
+        client.shouldOverrideUrlLoading(webView, webRequest("https://admin:secret@nas.maison/", isMainFrame = true, hasGesture = true))
+        httpAuthMemory.forgetOnExit()
+
+        assertThat(isProcessEnded).isTrue()
     }
 }

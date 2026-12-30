@@ -2,6 +2,7 @@ package com.openctv.browser.features.bookmarks.data
 
 import com.openctv.browser.core.common.DispatcherProvider
 import com.openctv.browser.core.common.Resource
+import com.openctv.browser.core.security.WebAddress
 import com.openctv.browser.core.storage.resourceOf
 import com.openctv.browser.features.bookmarks.domain.Bookmark
 import com.openctv.browser.features.bookmarks.domain.BookmarksContract
@@ -31,7 +32,7 @@ class BookmarksImpl(
     override suspend fun add(url: String, title: String): Resource<Unit> = write {
         val isAlreadyBookmarked = dao.getAll().ofSite(url).isNotEmpty()
         if (!isAlreadyBookmarked) {
-            val address = BookmarkUrl.withoutCredentials(url.trim())
+            val address = WebAddress.withoutCredentials(url.trim())
             dao.insert(BookmarkEntity(address, title.ifBlank { address }, Instant.now(clock)))
         }
     }
