@@ -458,6 +458,22 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `Given an old favorite stored with its password When the user opens it Then the browser gets the address without it`() = runTest {
+        val nas = Bookmark("http://admin:secret@nas.local/", "NAS", Instant.EPOCH)
+        every { bookmarks.getBookmarks() } returns flowOf(Resource.Success(listOf(nas)))
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.favorites.collect {} }
+
+        viewModel.events.test {
+            viewModel.onRemoteAction(RemoteAction.OpenFavorite(1), isRepeat = false)
+            assertThat(awaitItem()).isEqualTo(HomeEvent.Navigate(Destination.Browser("http://nas.local/")))
+
+            viewModel.onAddressChosen(nas.url)
+            assertThat(awaitItem()).isEqualTo(HomeEvent.Navigate(Destination.Browser("http://nas.local/")))
+        }
+    }
+
+    @Test
     fun `Given two favorites When the user presses digit 2 Then the second favorite opens in the browser`() = runTest {
         val second = Bookmark("https://www.france.tv/", "France TV", Instant.EPOCH)
         every { bookmarks.getBookmarks() } returns flowOf(Resource.Success(listOf(arte, second)))

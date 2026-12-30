@@ -20,6 +20,7 @@ object WebAddress {
     private val ExplicitScheme = Regex("^([A-Za-z][A-Za-z0-9+.-]*)://")
     private val WebSchemes = setOf("http", "https")
     private const val MaxPort = 65535
+    private const val SiteFilter = "site:"
     private val AuthorityEnd = charArrayOf('/', '\\', '?', '#')
 
     /**
@@ -76,7 +77,13 @@ object WebAddress {
             return '@' in address && !isHostReadable
         }
         val hasWhitespace = input.any(Char::isWhitespace)
-        return !hasWhitespace && hasCredentials(input)
+        return !hasWhitespace && hasCredentials(input) && !isSiteSearch(input)
+    }
+
+    /** `site:youtube.com/@arte` : recherche limitée à un site, pas un utilisateur nommé `site`. */
+    private fun isSiteSearch(input: String): Boolean {
+        val isSiteFilter = input.startsWith(SiteFilter, ignoreCase = true)
+        return isSiteFilter && hostOf(authorityOf(input.substring(SiteFilter.length))) != null
     }
 
     /** `utilisateur:motdepasse@…` tapé sans schéma ; ni une adresse e-mail (`nom@exemple.com`), ni `mailto:`, ni `from:@compte`. */

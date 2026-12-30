@@ -340,9 +340,9 @@ class PageSession(
 
     /** Précédent, Suivant ou Retour : cette attente remplace celle en cours, dont la fin n'aura plus rien à dire à l'écran. */
     private fun awaitHistoryPage(isGoingBack: Boolean) {
-        // Page validée qui charge encore : c'est elle qui se termine ou est remplacée, il n'y a pas d'autre attente à suivre.
-        val isNothingAwaited = pendingNavigation == null && _pageState.value is PageState.Loading
-        if (isNothingAwaited) return
+        // Première page, pas encore reçue : aucune page affichée sous laquelle attendre.
+        val isFirstPageAwaited = _pageState.value is PageState.Loading && pendingNavigation == null && !isShownPageLoading
+        if (isFirstPageAwaited) return
         pendingNavigation = PendingNavigation(isShownPageLoading = isShownPageLoading, isGoingBack = isGoingBack)
         if (!isPageDisplayed) leaveErrorScreen()
         if (_pageState.value.isVeiled) dropRequestedAddress(isGoingBack)

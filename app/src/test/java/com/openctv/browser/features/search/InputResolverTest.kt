@@ -130,6 +130,7 @@ class InputResolverTest {
         listOf(
             "nom@exemple.com", "contact nom@exemple.com", "rendez-vous : nom@exemple.com", "@arte", "from:@arte", "qui est @arte ?",
             "https://youtube.com/@arte en direct", "mailto:nom@exemple.com", "and/or@arte",
+            "site:youtube.com/@arte", "Site:tiktok.com/@arte",
         ).forEach { assertThat(resolve(it)).isInstanceOf(ResolvedInput.Search::class.java) }
     }
 

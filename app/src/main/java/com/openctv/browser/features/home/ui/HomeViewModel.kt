@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.openctv.browser.core.common.Resource
 import com.openctv.browser.core.remote.RemoteAction
 import com.openctv.browser.core.navigation.Destination
+import com.openctv.browser.core.security.WebAddress.withoutCredentials
 import com.openctv.browser.features.bookmarks.domain.BookmarksContract
 import com.openctv.browser.features.home.domain.BackPressOutcome
 import com.openctv.browser.features.home.domain.DoubleBackPress
@@ -116,7 +117,7 @@ class HomeViewModel(
         isRestoringFocus = false
     }
 
-    fun onOpenFavorite(favorite: HomeFavorite) = navigate(Destination.Browser(favorite.url))
+    fun onOpenFavorite(favorite: HomeFavorite) = openPage(favorite.url)
 
     /** Appui long sur OK (ou Menu) sur une tuile : ouvre ses actions ; Retour ([onFavoriteMenuClosed]) les annule. */
     fun onFavoriteMenuRequested(favorite: HomeFavorite) {
@@ -209,8 +210,11 @@ class HomeViewModel(
     /** Adresse ou recherche validée depuis l'accueil : ouverte dans le navigateur. */
     fun onAddressChosen(url: String) {
         _searchInput.value = null
-        navigate(Destination.Browser(url))
+        openPage(url)
     }
+
+    /** Un ancien favori peut porter un mot de passe dans son adresse : le panneau de connexion le redemandera. */
+    private fun openPage(url: String) = navigate(Destination.Browser(withoutCredentials(url)))
 
     fun onBack() {
         when (doubleBackPress.onBackPressed()) {

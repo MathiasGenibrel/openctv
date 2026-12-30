@@ -53,6 +53,13 @@ class HistoryImplTest {
     }
 
     @Test
+    fun `Given an old visit stored with its password When the history is read Then the address comes without it`() = runTest {
+        dao.insert(HistoryEntryEntity(url = "http://admin:secret@nas.local/films", title = "NAS", visitedAt = start))
+
+        assertThat(history().entries().single().url).isEqualTo("http://nas.local/films")
+    }
+
+    @Test
     fun `Given a page not shown as a web page When it is recorded Then nothing is stored`() = runTest {
         val history = history()
 

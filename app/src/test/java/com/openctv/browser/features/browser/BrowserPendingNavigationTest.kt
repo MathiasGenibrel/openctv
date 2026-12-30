@@ -669,6 +669,35 @@ class BrowserPendingNavigationTest {
         assertThat(viewModel.pageState.value).isEqualTo(PageState.Loaded("france.tv"))
     }
 
+    @Test
+    fun `Given a page still loading When the user goes back and it finishes meanwhile Then the slow previous page still shows as loading`() = runTest {
+        val viewModel = pageAOnScreen()
+        viewModel.commit(siteB, canGoBack = true)
+        viewModel.onBack(canGoBack = true)
+
+        viewModel.onProgressChanged(10)
+        viewModel.onPageFinished(siteB)
+
+        assertThat(viewModel.pageState.value).isEqualTo(PageState.Loading("banque.fr", 0.1f, isPageShown = true))
+        assertThat(visited).containsExactly(siteB)
+
+        viewModel.display(pageA)
+        assertThat(viewModel.pageState.value).isEqualTo(PageState.Loaded("nas.maison"))
+        viewModel.assertPageAIsCurrent()
+    }
+
+    @Test
+    fun `Given a page still loading left by Back When an http address is typed Then the previous page never replaces the warning`() = runTest {
+        val viewModel = pageAOnScreen()
+        viewModel.commit(siteB, canGoBack = true)
+        viewModel.onBack(canGoBack = true)
+
+        viewModel.onAddressChosen("http://neverssl.com/")
+
+        viewModel.assertCommands(BrowserCommand.GoBack, BrowserCommand.Stop)
+        assertThat((viewModel.pageState.value as PageState.Error).warning).isNotNull()
+    }
+
     // --- Historique depuis un écran d'erreur ou d'avertissement
 
     @Test
