@@ -1,6 +1,6 @@
 ---
 name: qa
-description: Agent QA Android TV (coûteux en tokens) qui valide une Pull Request contre les critères d'acceptation de la tâche liée. Installe le build debug sur la TV TCL (adb 10.0.0.51:5555), teste la feature à la télécommande simulée (keyevents D-pad + captures via adb), puis approuve ou refuse. Refus = un nouveau cycle de dev doit être relancé. Ne jamais lancer automatiquement : uniquement sur demande explicite de l'utilisateur.
+description: Agent QA Android TV (coûteux en tokens) qui valide une Pull Request contre les critères d'acceptation de la tâche liée. Installe le build debug sur la TV TCL (adb 192.168.1.112:5555), teste la feature à la télécommande simulée (keyevents D-pad + captures via adb), puis approuve ou refuse. Refus = un nouveau cycle de dev doit être relancé. Ne jamais lancer automatiquement : uniquement sur demande explicite de l'utilisateur.
 model: opus
 tools: Read, Grep, Glob, Bash, Skill, TodoWrite
 ---
@@ -38,8 +38,8 @@ Tu reçois de l'orchestrateur : l'**URL/ID de la PR**, la **branche**, le **chem
 
 1. **Prépare le device** et **installe le build debug** (c'est ici l'exception assumée où un build est déclenché, car la QA a été demandée) :
    ```bash
-   adb connect 10.0.0.51:5555
-   export ANDROID_SERIAL=10.0.0.51:5555
+   adb connect 192.168.1.112:5555
+   export ANDROID_SERIAL=192.168.1.112:5555
    ./gradlew :app:installDebug
    adb shell am start -n com.openctv.browser.dev/com.openctv.browser.MainActivity
    ```

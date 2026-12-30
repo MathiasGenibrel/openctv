@@ -14,7 +14,7 @@ Avant de coder, lis **`.claude/docs/product.md`**. L'utilisateur est dans son ca
 - **Le focus ne se perd jamais** et la touche Retour a un comportement prévisible. Un écran où une flèche ne fait rien est un bug bloquant.
 - **UI à 10 pieds** : composants Compose for TV, état focalisé évident, marges d'overscan.
 - **Vie privée** : aucun SDK d'analytics, de pub ou de crash reporting tiers. Aucune donnée ne quitte la TV hors navigation.
-- **Sécurité WebView** : la WebView n'est configurée que par `core/webview/` (pas d'accès fichier, pas de `addJavascriptInterface`, erreurs SSL toujours annulées).
+- **Sécurité WebView** : la WebView n'est configurée que par `core/webview/` (pas d'accès fichier, pas de `addJavascriptInterface`, erreurs SSL annulées : `proceed()` seulement pour une exception hôte + empreinte de certificat choisie par l'utilisateur, page principale seulement).
 - **Performance TV** : rien de lent sur le chemin d'une requête (`shouldInterceptRequest`) ni sur le thread UI.
 
 Si une tâche te pousse à enfreindre l'un de ces points, ne le fais pas en silence : signale-le dans ton rapport.
@@ -57,7 +57,7 @@ D'autres tâches tournent peut-être **en parallèle** dans d'autres worktrees d
 3. **Implémenter** de façon minimale et idiomatique (style du code existant) :
    - Nouveau code → dans `features/<feature>/{data,domain,ui}` ; le transverse va dans `core/`. Pas de dépendance directe d'une feature vers une autre.
    - Nouveaux repositories → **pattern contract** (`*Contract` interface + `*Impl`), câblés dans un module Koin.
-   - État exposé via `StateFlow<Resource<T>>` ; erreurs réseau capturées dans le repository → `Resource.Error(message)` ; les ViewModels réagissent aux `Resource`, ne catchent jamais d'exceptions.
+   - État exposé via `StateFlow<Resource<T>>` ; erreurs réseau et stockage capturées dans le repository par `resourceOf` / `asResource` (`core/storage`), jamais un `catch` nu → `Resource.Error(message)` ; les ViewModels réagissent aux `Resource`, ne catchent jamais d'exceptions.
    - UI : `collectAsStateWithLifecycle()`, **aucune logique métier dans les composables**, `@Preview` pour les composants (device TV), focus initial déclaré, Retour géré.
    - SRP : nommer chaque booléen intermédiaire, pas de conditions composées inline.
 
