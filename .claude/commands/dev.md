@@ -56,7 +56,7 @@ Le **chemin absolu du worktree** fait partie du contexte que tu transmets à **c
 
 4. **QA (OPTIONNELLE — hors boucle automatique)** :
    - La QA Android TV installe un build sur la TV et prend des captures : c'est **coûteux en tokens**. Ne la lance **jamais** d'office.
-   - **Demande** à l'utilisateur (AskUserQuestion) s'il veut lancer la passe QA maintenant (la TV doit être allumée et joignable sur `10.0.0.51:5555`).
+   - **Demande** à l'utilisateur (AskUserQuestion) s'il veut lancer la passe QA maintenant (la TV doit être allumée et joignable sur `192.168.1.112:5555`).
      - Si **non** → livre le récapitulatif (tâche, PR, branche) et termine ; indique que la QA reste disponible via l'agent `qa`.
      - Si **oui** → lance l'agent `qa` (Task) avec l'URL de la PR, la branche, le **chemin du worktree** et les critères d'acceptation. Il rend un `VERDICT: APPROVED | REJECTED`.
 

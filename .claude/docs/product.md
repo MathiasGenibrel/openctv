@@ -160,15 +160,15 @@ textes de l'app. Le nom est **OpenCTV**, sans développer l'acronyme dans l'inte
 |---|---|
 | Modèle | TCL Smart TV Pro (`G08_4K_GB`), Google TV |
 | OS | Android 14 (API 34), SoC MediaTek |
-| Accès | ADB réseau : `adb connect 10.0.0.51:5555` (autorisation déjà acceptée sur la TV) |
+| Accès | ADB réseau : `adb connect 192.168.1.112:5555` (autorisation déjà acceptée sur la TV). L'adresse dépend du réseau : la relire dans les réglages de la TV si elle ne répond pas |
 | Moteur | Android System WebView (`com.google.android.webview`) |
 
 Simuler la télécommande :
 ```bash
-adb -s 10.0.0.51:5555 shell input keyevent KEYCODE_DPAD_UP      # DOWN / LEFT / RIGHT
-adb -s 10.0.0.51:5555 shell input keyevent KEYCODE_DPAD_CENTER  # OK
-adb -s 10.0.0.51:5555 shell input keyevent KEYCODE_BACK
-adb -s 10.0.0.51:5555 exec-out screencap -p > /tmp/openctv.png
+adb -s 192.168.1.112:5555 shell input keyevent KEYCODE_DPAD_UP      # DOWN / LEFT / RIGHT
+adb -s 192.168.1.112:5555 shell input keyevent KEYCODE_DPAD_CENTER  # OK
+adb -s 192.168.1.112:5555 shell input keyevent KEYCODE_BACK
+adb -s 192.168.1.112:5555 exec-out screencap -p > /tmp/openctv.png
 ```
 
 Les builds et installs restent à la main de l'utilisateur (sauf l'agent `qa`, quand il est lancé).
