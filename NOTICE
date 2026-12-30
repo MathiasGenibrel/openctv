@@ -1,4 +1,4 @@
-OpenCTV
+Reach
 
 Ce produit inclut des icônes tierces :
 
@@ -9,6 +9,7 @@ Source : https://github.com/google/material-design-icons
          commit 49d4db35df873165d6bd6ba09b063c7dafbac2f4
          symbols/android/<nom>/materialsymbolsrounded/<nom>_24px.xml
          (star_filled : symbols/android/star/materialsymbolsrounded/star_fill1_24px.xml)
-Fichiers : app/src/main/res/drawable/ic_*.xml (hors ic_launcher.xml)
+Fichiers : app/src/main/res/drawable/ic_*.xml (hors logo Reach :
+         ic_launcher.xml, ic_lockup.xml, ic_splash.xml)
 Modification : suppression de l'attribut android:tint="?attr/colorControlNormal" (attribut
 AppCompat absent du thème de l'app) ; la teinte est appliquée par Compose (Icon).

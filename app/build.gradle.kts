@@ -25,7 +25,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.openctv.browser"
+        applicationId = "com.reach.browser"
         minSdk = 28
         targetSdk = 35
         versionCode = 1
@@ -44,8 +44,8 @@ android {
     }
 
     buildTypes {
-        // Identifiant propre au debug (com.openctv.browser.dev) : installable à côté de la release, données séparées.
-        // Le libellé « OpenCTV Dev » vient de app/src/debug/res/values/strings.xml.
+        // Identifiant propre au debug (com.reach.browser.dev) : installable à côté de la release, données séparées.
+        // Le libellé « Reach Dev » vient de app/src/debug/res/values/strings.xml.
         debug {
             applicationIdSuffix = ".dev"
         }
@@ -70,7 +70,7 @@ android {
 // Build de profilage sous son propre identifiant : régénérer le Baseline Profile n'installe ni ne désinstalle l'app de
 // l'utilisateur, dont les favoris et les réglages sont conservés.
 androidComponents {
-    onVariants(selector().withBuildType("nonMinifiedRelease")) { it.applicationId.set("com.openctv.browser.profile") }
+    onVariants(selector().withBuildType("nonMinifiedRelease")) { it.applicationId.set("com.reach.browser.profile") }
 }
 
 kotlin {
@@ -115,4 +115,12 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// ProductNameTest lit les ressources et le manifeste, absents du classpath des tests : un changement de texte seul doit le
+// relancer. Le Kotlin, lui, y est déjà ; `src/release/generated` (Baseline Profile, écrit par une tâche) n'a pas à y être.
+tasks.withType<Test>().configureEach {
+    inputs.files(fileTree("src") { include("**/*.xml") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("xmlSources")
 }

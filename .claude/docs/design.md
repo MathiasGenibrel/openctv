@@ -1,8 +1,11 @@
-# Design — OpenCTV (M3 Expressive, Compose for TV)
+# Design — Reach (M3 Expressive, Compose for TV)
 
-> Source : maquette Figma « OpenCTV », page « Écrans », section **Proposition M3 Expressive**
-> (https://www.figma.com/design/fw3KJASBVjD9esgrunMqeK/OpenCTV?node-id=6-405). Construite avec le
+> Source : maquette Figma « OpenCTV », page « 🖥️ Écrans TV », section **Écrans TV · 960 × 540 dp**
+> (https://www.figma.com/design/fw3KJASBVjD9esgrunMqeK/OpenCTV?node-id=6-405), rangée en six sous-sections : Accueil et
+> recherche `6-5324`, Navigation `6-5325`, Menu et zoom `93:1436`, Sécurité `89-899`, Historique `94:2415`, Réglages
+> `6-5326`. Curseur : page « ✨ Motion · curseur ». Anciens menus et notes : page « 🗄️ Explorations ». Construite avec le
 > *Material 3 Design Kit*. Les agents n'ont pas accès à Figma : ce fichier fait foi pour les valeurs.
+> La maquette s'appelle encore « OpenCTV » ; le produit s'appelle **Reach**.
 
 ## Unités
 - Les écrans sont conçus en **dp Compose for TV** : un écran 1080p = **960 × 540 dp**. Les composants M3
@@ -45,7 +48,7 @@ Extra-small 4 · Small 8 · Medium 12 · Large 16 · Large-increased 20 · Extra
 | headlineLarge | 32 / 40 | Regular (Medium) |
 | headlineMedium | 28 / 36 | Regular (Medium — titres d'erreur) |
 | headlineSmall | 24 / 32 | Regular (Medium — titres de panneau, monogrammes) |
-| titleLarge | 22 / 28 | Regular (Medium — « OpenCTV », « Favoris ») |
+| titleLarge | 22 / 28 | Regular (Medium — « Favoris ») |
 | titleMedium | 16 / 24 (0.15) | Medium |
 | labelLarge | 14 / 20 (0.1) | Medium (SemiBold) |
 | labelMedium | 12 / 16 (0.5) | Medium |
@@ -78,9 +81,20 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
 - fast effects : 1.0 / 3800 · default effects : 1.0 / 1600
 - HUD : sortie 200 ms (emphasized accelerate), entrée 250 ms (emphasized decelerate).
 
+## Logo — Reach
+Une planète au centre d'un anneau incliné. Composant Figma `Reach/Logo` `101:6312` ; le nom fait partie du dessin (Outfit
+SemiBold vectorisée) : aucune police embarquée. Tracés convertis tels quels en VectorDrawable ; le curseur garde sa forme.
+
+| Usage | Node | Drawable | Couleurs |
+|---|---|---|---|
+| Bannière du lanceur, 320 × 180 dp | `101:6334` | `banner` | symbole et nom `#EADDFF` sur `#4F378B` |
+| Icône de l'app, 108 × 108 dp | `101:6339` | `ic_launcher` | symbole `#EADDFF` sur `#4F378B` |
+| Écran de démarrage, 108 × 108 dp | `101:6343` | `ic_splash` | symbole `primary`, sur le fond de la fenêtre (`surface`) |
+| En-tête de l'accueil et écran d'attente de l'app (sous l'indicateur), 149 × 36 dp | `101:6312` | `ic_lockup` | `primary` |
+
 ## Écrans (node Figma → contenu)
-- **Accueil** `6-406` : en-tête (logo cookie 36 dp `primary` + « OpenCTV » titleLarge-emph ; icônes tonales
-  Historique et Réglages), titre displaySmall-emph « Où va-t-on ce soir ? », barre de recherche pleine
+- **Accueil** `6-406` : en-tête (verrouillage Reach 149 × 36 dp `primary`, symbole + nom, cf. « Logo » ; « Dev » titleLarge à sa droite en debug ;
+  icônes tonales Historique et Réglages), titre displaySmall-emph « Où va-t-on ce soir ? », barre de recherche pleine
   largeur 56 dp (icône recherche, placeholder « Rechercher sur DuckDuckGo ou saisir une adresse », icône
   clavier) **focalisée à l'ouverture**, section « Favoris » + badge du nombre, grille 4 colonnes de tuiles
   204 × 96 dp (fond `surfaceContainer`, monogramme 56 dp coloré en container primary/secondary/tertiary,
@@ -95,8 +109,10 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
   `surfaceContainer` Large 16) : Page de démarrage · Moteur de recherche | Masquer l'interface · Vitesse du
   curseur | Bloqueur de pubs (switch) · Listes de filtres. Chaque item : icône, libellé + valeur, chevron.
 - **Réglages / Page de démarrage** `6-5821` : panneau latéral droit 380 dp (`surfaceContainerHigh`,
-  Extra-large), radios : Écran d'accueil OpenCTV (Par défaut) · Reprendre la dernière page · Un site
+  Extra-large), radios : Écran d'accueil Reach (Par défaut) · Reprendre la dernière page · Un site
   précis (valeur) ; puces « Depuis vos favoris » (titre sur une ligne, ellipse).
+- **Réglages / Moteur de recherche** `6-5331` (ouverte depuis Réglages) : radios DuckDuckGo (Par défaut), Google, Bing, Qwant (Sans
+  pistage), Ecosia, Brave Search (Sans pistage).
 - **Navigation / Mode interface** `6-2872` : toolbar flottante **Vibrant** (`primaryContainer`, Full) en
   haut : Précédent, Suivant, Actualiser, champ d'adresse (`surfaceContainer`, Full, cadenas + domaine,
   « OK pour modifier ») focalisé, Favori, Menu ; snackbar d'aide en bas. Hôte trop long : coupé **au début**
@@ -149,8 +165,8 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
     « Mot de passe » masqué, « OK pour saisir » quand ils sont vides ; « Annuler » (texte) et « Se connecter » (filled) à droite.
     Annulé sans page où revenir, ou depuis une page qui menait d'elle-même à la page protégée : écran d'erreur « Cette page
     demande un mot de passe », « Réessayer » focalisé.
-- **Navigation / Plein écran** `6-6283` : page seule (HUD masqué) — note `6-6294`.
-- **Menu navigateur** `94:2416` (remplace `6-3518`) : panneau latéral droit, scrim, groupes **Vibrant**
+- **Navigation / Plein écran** `6-6283` : page seule (HUD masqué) — note `6-6294` (Explorations).
+- **Menu navigateur** `94:2416` (remplace `6-3518`, dans Explorations) : panneau latéral droit, scrim, groupes **Vibrant**
   (`tertiaryContainer`, Large 16) : [Bloqueur de pubs (switch, « 12 requêtes bloquées sur ce site »), Ajouter aux
   favoris, Zoom de la page → « 100 % » (icône `zoom_in`), Navigation → « Curseur » / « Éléments » (icône
   `keyboard_tab`)] [Accueil, Historique (icône `history`)] ; « Retour pour fermer le menu ». « Actualiser la page »
@@ -165,10 +181,9 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
   est revenue, ou par « · page non actualisée, elle vient d'un formulaire ».
   Navigation : OK bascule le mode pour le site ouvert (mémorisé), le menu se ferme, snackbar
   « Navigation par éléments pour <hôte> » / « Navigation au curseur pour <hôte> ».
-- **Menu / Moteur de recherche** `6-5331` : radios DuckDuckGo (Par défaut), Google, Bing, Qwant (Sans
-  pistage), Ecosia, Brave Search (Sans pistage).
-- **Zoom des pages** `93:1436` (menu `93:1437`, sous-menu `93:1650`, Réglages `93:1769`, rendus `93:2058` /
-  `93:2162`, confirmation, note `93:2372`). Niveaux : **100 % · 960 px (défaut)**, 75 % · 1280 px, 67 % ·
+- **Zoom des pages**, section « Menu et zoom » `93:1436` (sous-menu `93:1650`, rendus `93:2058` / `93:2162`,
+  confirmation) ; Réglages `93:1769` dans la section « Réglages » ; ancien menu `93:1437` et note `93:2372` dans
+  Explorations. Niveaux : **100 % · 960 px (défaut)**, 75 % · 1280 px, 67 % ·
   1440 px, 50 % · 1920 px « comme un écran de PC » : largeur vue par la page (`window.innerWidth`) = 960 / zoom
   (la TV affiche en 1080p avec un pixel ratio de 2). Choisi **site par site** (hôte exact), mémorisé sur la TV.
   - **Menu / Zoom de la page** : sous-menu (même panneau que « Moteur de recherche »), titre « Zoom de la page »,
@@ -184,7 +199,8 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
     niveau choisi s'il n'en reste plus).
   - Seule la page change de taille : barre, menus, curseur et clavier gardent la leur ; le curseur garde sa
     position à l'écran.
-- **Navigation, historique & données** `94:2415` (note `95:3779`) :
+- **Navigation, historique & données** : Mode éléments dans la section « Navigation », Historique dans « Historique »
+  `94:2415`, Réglages et effacement des données dans « Réglages » ; note `95:3779` dans Explorations :
   - **Mode éléments** `95:2598` : page seule, pas de curseur ; l'élément focalisé porte le contour de focus **dessiné par
     la page** (`:focus-visible` du site, aucun style injecté) ; barre basse : snackbar « Mode éléments : Haut/Bas pour
     changer d'élément · OK pour activer » + puce « Maintenir Haut : barre d'adresse ». Haut/Gauche = élément
@@ -217,6 +233,7 @@ les définit donc directement en Medium. Texte secondaire d'une ligne de liste (
 - **Recherche / Saisie** `6-3725` : barre (retour, texte saisi, effacer) bord `primary` quand le champ a le focus, liste de
   suggestions `surfaceContainer` (favori = étoile « Favori · ouvrir », recherche récente = horloge), clavier
   système en bas.
-- **Curseur** `6-6368` (états), `6-6503` (prototype), `6-6521` (motion) : soft burst 24 dp `primary`,
+- **Curseur**, page « Motion · curseur » : `6-6368` (états), `6-6503` (prototype) ; règles de motion en annotations sur le
+  composant `6-6358` (ancienne note `6-6521` dans Explorations) : soft burst 24 dp `primary`,
   contour 3 dp `onPrimary`, halo `primary` 28 % ; survol cliquable → cercle 30 dp `tertiary` ; appui →
   contraction 0.8 + onde ; survol texte → pilule 8 × 28 ; bord → flèche + lueur ; inactif → fondu.

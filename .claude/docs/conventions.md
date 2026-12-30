@@ -55,7 +55,8 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   2 s… 10 s au plus. Fichier corrompu : valeurs vides. **Exceptions de sécurité illisibles ou perdues = aucune exception** :
   l'avertissement revient, jamais l'inverse.
 - Noms de fichiers, clés et codecs sont le format déjà enregistré sur les TV : ne pas les changer. `StoredPreferencesTest` les
-  relit en toutes lettres, avec les modules de l'app ; tout nouveau fichier ou réglage s'y ajoute.
+  relit en toutes lettres, avec les modules de l'app ; tout nouveau fichier ou réglage s'y ajoute. Même règle pour la base
+  (`openctv.db`, `DatabaseModuleTest`) : le nom Reach ne s'y applique pas.
 - Réglages : `SettingsPreferencesCodec.encodeChanges` n'écrit que ce qui change, un défaut n'est jamais stocké comme un choix.
   Une valeur stockée est relue sans repasser par les règles de saisie (`StartPage.fromInput`).
 
@@ -91,7 +92,7 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   refermé à l'ouverture, focus initial sur le choix qui n'engage à rien.
 - Pas de dépendance au tactile (`android.hardware.touchscreen` non requis dans le manifest).
 - **Veille** : `MainActivity` pose `FLAG_KEEP_SCREEN_ON` sur sa fenêtre, seul endroit qui le décide (accueil, menus, pages,
-  vidéo) : l'économiseur d'écran de la TV ne démarre jamais tant qu'OpenCTV est affiché. Pas de `WakeLock` ni de
+  vidéo) : l'économiseur d'écran de la TV ne démarre jamais tant que Reach est affiché. Pas de `WakeLock` ni de
   `keepScreenOn` par écran.
 - **Changement de configuration** (télécommande ou clavier Bluetooth qui se reconnecte, langue, densité) : déclaré dans
   `configChanges`, il ne recrée pas `MainActivity` et la page survit. Rien ne doit donc compter sur une recréation : une

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Worktrees « une tâche = un worktree » — boucle agentique de OpenCTV.
+# Worktrees « une tâche = un worktree » — boucle agentique de Reach.
 #
 #   worktree.sh setup <ref> <branche>   crée (ou réutilise) le worktree de la tâche, imprime son chemin
 #   worktree.sh path  <ref>             imprime le chemin du worktree de la tâche (vide s'il n'existe pas)

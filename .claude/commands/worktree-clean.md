@@ -4,7 +4,7 @@ argument-hint: [<réf de tâche> ...] — sans argument, passe en revue tous les
 allowed-tools: Bash, Read, AskUserQuestion
 ---
 
-Tu nettoies les worktrees de tâche du projet **OpenCTV**. Convention : **une tâche = un worktree**, dans `.claude/worktrees/<réf>`, supprimé **après fusion/validation de la PR**.
+Tu nettoies les worktrees de tâche du projet **Reach**. Convention : **une tâche = un worktree**, dans `.claude/worktrees/<réf>`, supprimé **après fusion/validation de la PR**.
 
 ## Entrée utilisateur
 `$ARGUMENTS` — une ou plusieurs références de tâche (`42`), ou rien pour passer en revue tous les worktrees de tâche.

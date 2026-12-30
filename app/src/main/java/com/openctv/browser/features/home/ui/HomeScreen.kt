@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Devices
@@ -77,6 +78,7 @@ import com.openctv.browser.core.designsystem.OpenCtvShapes
 import com.openctv.browser.core.designsystem.OpenCtvSnackbar
 import com.openctv.browser.core.designsystem.OpenCtvTheme
 import com.openctv.browser.core.designsystem.OverscanSafeArea
+import com.openctv.browser.core.designsystem.ReachLockup
 import com.openctv.browser.core.designsystem.asShape
 import com.openctv.browser.core.designsystem.focusRingBorder
 import com.openctv.browser.core.designsystem.morphBackground
@@ -295,7 +297,6 @@ internal fun HomeContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HomeHeader(
     onOpenSettings: () -> Unit,
@@ -304,13 +305,19 @@ private fun HomeHeader(
     historyModifier: Modifier = Modifier,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).background(OpenCtvColors.Primary, ExpressiveShape.Cookie9.asShape()))
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.titleLarge,
-            color = OpenCtvColors.OnSurface,
-        )
+        ReachLockup()
+        // Repère visuel de la version de développement, vide en release. Muet : le verrouillage annonce déjà le nom.
+        val variantLabel = stringResource(R.string.app_variant_label)
+        val isVariantLabelShown = variantLabel.isNotEmpty()
+        if (isVariantLabelShown) {
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = variantLabel,
+                style = MaterialTheme.typography.titleLarge,
+                color = OpenCtvColors.OnSurface,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+        }
         Spacer(Modifier.weight(1f))
         OpenCtvIconButton(
             icon = OpenCtvIcons.History,

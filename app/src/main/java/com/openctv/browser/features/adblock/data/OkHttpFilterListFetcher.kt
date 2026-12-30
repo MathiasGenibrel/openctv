@@ -26,6 +26,6 @@ class OkHttpFilterListFetcher(
     }
 
     companion object {
-        private const val UserAgent = "OpenCTV"
+        private const val UserAgent = "Reach"
     }
 }
