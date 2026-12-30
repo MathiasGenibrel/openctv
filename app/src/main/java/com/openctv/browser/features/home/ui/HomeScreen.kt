@@ -297,7 +297,6 @@ internal fun HomeContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HomeHeader(
     onOpenSettings: () -> Unit,

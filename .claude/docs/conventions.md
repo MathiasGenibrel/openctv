@@ -55,7 +55,8 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   2 s… 10 s au plus. Fichier corrompu : valeurs vides. **Exceptions de sécurité illisibles ou perdues = aucune exception** :
   l'avertissement revient, jamais l'inverse.
 - Noms de fichiers, clés et codecs sont le format déjà enregistré sur les TV : ne pas les changer. `StoredPreferencesTest` les
-  relit en toutes lettres, avec les modules de l'app ; tout nouveau fichier ou réglage s'y ajoute.
+  relit en toutes lettres, avec les modules de l'app ; tout nouveau fichier ou réglage s'y ajoute. Même règle pour la base
+  (`openctv.db`, `DatabaseModuleTest`) : le nom Reach ne s'y applique pas.
 - Réglages : `SettingsPreferencesCodec.encodeChanges` n'écrit que ce qui change, un défaut n'est jamais stocké comme un choix.
   Une valeur stockée est relue sans repasser par les règles de saisie (`StartPage.fromInput`).
 

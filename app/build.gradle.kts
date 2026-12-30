@@ -117,7 +117,10 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
-// Des tests lisent les sources (textes affichés, cf. ProductNameTest) : un changement de ressource seul doit les relancer.
+// ProductNameTest lit les ressources et le manifeste, absents du classpath des tests : un changement de texte seul doit le
+// relancer. Le Kotlin, lui, y est déjà ; `src/release/generated` (Baseline Profile, écrit par une tâche) n'a pas à y être.
 tasks.withType<Test>().configureEach {
-    inputs.dir("src").withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("sources")
+    inputs.files(fileTree("src") { include("**/*.xml") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("xmlSources")
 }
