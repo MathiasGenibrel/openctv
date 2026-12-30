@@ -1,4 +1,4 @@
-# Brief produit — OpenCTV
+# Brief produit — Reach
 
 > À lire **avant toute tâche**. Ce document explique ce qu'on construit, pour qui, et ce qui fera
 > réussir ou échouer le projet. Les docs `architecture.md` et `conventions.md` disent *comment* coder ;
@@ -9,10 +9,10 @@
 Les téléviseurs Android TV / Google TV (ici une TCL) n'ont pas de navigateur digne de ce nom :
 Chrome n'existe pas en version TV, et les navigateurs du Play Store sont soit laids, soit truffés de
 publicités, soit inutilisables à la télécommande. Le propriétaire de la TV a déjà dû désactiver les
-applications publicitaires et de télémétrie du constructeur : **OpenCTV ne doit pas réintroduire ce
+applications publicitaires et de télémétrie du constructeur : **Reach ne doit pas réintroduire ce
 qu'on vient de retirer.**
 
-OpenCTV est un **navigateur web pour Android TV**, au design soigné, pilotable entièrement à la
+Reach est un **navigateur web pour Android TV**, au design soigné, pilotable entièrement à la
 télécommande, **sans publicité, sans télémétrie, sans compte**.
 
 ## Pour qui
@@ -25,14 +25,14 @@ Chaque interaction est évaluée à cette aune : *est-ce faisable en quelques ap
 
 On **n'embarque pas** Chromium et on ne le forke pas. On utilise **Android System WebView**
 (`android.webkit.WebView`), le moteur Chromium déjà installé et mis à jour par Google sur la TV
-(`com.google.android.webview`). Toute la valeur d'OpenCTV est dans l'UX autour du moteur.
+(`com.google.android.webview`). Toute la valeur de Reach est dans l'UX autour du moteur.
 
 Conséquences à garder en tête :
 - La version du moteur dépend de la TV, pas de nous : ne pas supposer une API WebView récente sans
   vérifier `WebViewCompat` / `WebViewFeature.isFeatureSupported(...)`.
 - Pas d'extensions (pas d'uBlock Origin) : le blocage de pubs est **notre** code.
 - Certains sites refusent les WebViews ou leur niveau de DRM : c'est une limite connue, pas un bug à corriger
-  à tout prix. OpenCTV, lui, n'interdit pas les vidéos protégées : il demande, site par site (enjeu 4).
+  à tout prix. Reach, lui, n'interdit pas les vidéos protégées : il demande, site par site (enjeu 4).
 
 ## Périmètre de la version minimale (MVP)
 
@@ -40,7 +40,7 @@ Conséquences à garder en tête :
 |---|---|
 | **Accueil** | Écran soigné, lisible à 3 m : favoris en grille, champ de recherche, accès rapide. C'est la vitrine du projet. |
 | **Barre d'adresse / recherche** | Saisie au clavier TV (IME système), détection URL vs recherche, moteur de recherche configurable parmi : **DuckDuckGo (défaut)**, Google, Bing, Qwant, Ecosia, Brave Search. **Suggestions locales uniquement** : favoris + recherches récentes stockées sur la TV ; aucune frappe n'est envoyée au réseau. |
-| **Page de démarrage** | Configurable : **Écran d'accueil OpenCTV** (défaut) / Reprendre la dernière page / Un site précis. |
+| **Page de démarrage** | Configurable : **Écran d'accueil Reach** (défaut) / Reprendre la dernière page / Un site précis. |
 | **Écran Réglages** | Ouvert depuis l'engrenage de l'accueil : page de démarrage, moteur de recherche, masquage automatique de l'interface. Entièrement utilisable au D-pad. |
 | **Masquage auto du HUD** | L'interface (barre d'adresse, menus) se masque après 3 / 5 / 10 s ou Jamais (**5 s par défaut**). Le premier appui sur la télécommande ne fait que réafficher le HUD, sans déclencher d'action. |
 | **Favoris** | Ajouter / retirer / ouvrir, persistés localement. Nommés d'après le titre de la page ; ouvrent exactement l'adresse enregistrée. |
@@ -51,7 +51,7 @@ Conséquences à garder en tête :
 comptes, saisie vocale, navigation « de lien en lien », téléchargements, mode privé, publication
 Play Store.
 
-## Les enjeux — ce qui fera réussir ou échouer OpenCTV
+## Les enjeux — ce qui fera réussir ou échouer Reach
 
 ### 1. La navigation au D-pad (critique)
 Le web est conçu pour la souris et le tactile. Si l'utilisateur ne peut pas atteindre un bouton,
@@ -83,7 +83,7 @@ fermer une popup ou faire défiler une page, **le produit a échoué**, quel que
   auprès de Google pour bloquer hameçonnage et logiciels malveillants. L'app ne choisit ni ne voit ce qui est transmis (le
   moteur et les services Google Play de la TV en décident). Exception assumée : la protection vaut son coût. L'écran
   d'alerte ne propose jamais d'envoyer un rapport à Google (`onSafeBrowsingHit`).
-- **Limite connue : l'en-tête `X-Requested-With`.** Le moteur envoie le nom du paquet (`com.openctv.browser`) à tous les
+- **Limite connue : l'en-tête `X-Requested-With`.** Le moteur envoie le nom du paquet (`com.reach.browser`) à tous les
   sites et tiers, à chaque requête. Pour une app aussi rare, c'est un indice qui aide à relier les visites d'un site à
   l'autre. Aucune API stable d'`androidx.webkit` 1.17.1 ne le retire : sa suppression, un temps prévue par Google, a été
   annulée. Le remplacer par une valeur neutre (`Profile.addCustomHeader`) n'est pas fait : l'effet sur les requêtes entre
@@ -126,7 +126,7 @@ Une WebView mal configurée est une faille. Par défaut :
 - **Page protégée par un mot de passe HTTP** (box, NAS, intranet) : un panneau nomme l'hôte et demande nom d'utilisateur et mot
   de passe ; il prévient si la page est en HTTP. Seul l'hôte de la page peut demander, jamais une ressource d'un autre site.
   Refusé pour une image ou un script, il n'est plus demandé tant que l'utilisateur n'actualise pas ou n'ouvre pas une page lui-même.
-- **Formulaire déjà envoyé** : OpenCTV ne le renvoie jamais, même quand l'utilisateur actualise la page ; un message le dit.
+- **Formulaire déjà envoyé** : Reach ne le renvoie jamais, même quand l'utilisateur actualise la page ; un message le dit.
 - Seuls les schémas `http`/`https` sont chargés ; les autres (`intent:`, `market:`…) sont filtrés. Seule exception : un
   **cadre** de la page peut afficher un contenu `blob:` ou `data:` fabriqué par la page (lecteur, aperçu), jamais la page
   principale.
@@ -152,7 +152,7 @@ quand le lecteur vient d'un autre site (vidéo intégrée à un article).
 
 ### 7. Nom et marque
 « Chrome » est une marque de Google : ne pas l'utiliser dans le nom affiché, les icônes ou les
-textes de l'app. Le nom est **OpenCTV**, sans développer l'acronyme dans l'interface.
+textes de l'app. Le nom est **Reach** (le dépôt GitHub et le code gardent `openctv`).
 
 ## Appareil de test
 
@@ -175,6 +175,6 @@ Les builds et installs restent à la main de l'utilisateur (sauf l'agent `qa`, q
 
 ## Critère de réussite global
 
-> L'utilisateur ouvre OpenCTV, cherche un site, s'y rend, clique sur un bouton, fait défiler la page,
+> L'utilisateur ouvre Reach, cherche un site, s'y rend, clique sur un bouton, fait défiler la page,
 > regarde une vidéo en plein écran, ajoute le site en favori et revient à l'accueil — **uniquement à
 > la télécommande, sans jamais être bloqué, et sans voir de publicité.**

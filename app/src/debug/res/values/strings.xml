@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Même ressource que main/ : le lanceur et l'en-tête affichent « OpenCTV Dev » dans le build debug. -->
-    <string name="app_name">OpenCTV Dev</string>
+    <!-- Mêmes ressources que main/ : le lanceur affiche « Reach Dev », l'en-tête ajoute « Dev » au logo. -->
+    <string name="app_name">Reach Dev</string>
+    <string name="app_variant_label" translatable="false">Dev</string>
 </resources>

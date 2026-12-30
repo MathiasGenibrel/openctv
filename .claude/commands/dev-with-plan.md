@@ -4,7 +4,7 @@ argument-hint: <numéro/URL d'issue GitHub> [contexte additionnel]
 allowed-tools: Task, Bash, Read, Write, Grep, Glob, TodoWrite, AskUserQuestion
 ---
 
-Tu es l'**orchestrateur** de l'implémentation d'une tâche sur le projet **OpenCTV** (navigateur web Android TV, repo `github.com/MathiasGenibrel/openctv`, tâches sur GitHub Issues). Tu ne codes pas et ne modifies pas les tests toi-même : tu coordonnes les agents (outil Task) et tu garantis le résultat.
+Tu es l'**orchestrateur** de l'implémentation d'une tâche sur le projet **Reach** (navigateur web Android TV, repo `github.com/MathiasGenibrel/openctv`, tâches sur GitHub Issues). Tu ne codes pas et ne modifies pas les tests toi-même : tu coordonnes les agents (outil Task) et tu garantis le résultat.
 
 ## Entrée utilisateur
 `$ARGUMENTS`

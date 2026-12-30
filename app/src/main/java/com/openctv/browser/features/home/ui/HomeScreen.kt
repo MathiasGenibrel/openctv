@@ -50,7 +50,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Devices
@@ -304,13 +306,25 @@ private fun HomeHeader(
     historyModifier: Modifier = Modifier,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).background(OpenCtvColors.Primary, ExpressiveShape.Cookie9.asShape()))
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.titleLarge,
-            color = OpenCtvColors.OnSurface,
+        // Le nom fait partie du dessin : la description le donne au lecteur d'écran.
+        Icon(
+            painter = painterResource(R.drawable.ic_lockup),
+            contentDescription = stringResource(R.string.app_name),
+            tint = OpenCtvColors.Primary,
+            modifier = Modifier.size(width = 149.dp, height = 36.dp),
         )
+        // Repère visuel de la version de développement, vide en release. Muet : la description ci-dessus le dit déjà.
+        val variantLabel = stringResource(R.string.app_variant_label)
+        val isVariantLabelShown = variantLabel.isNotEmpty()
+        if (isVariantLabelShown) {
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = variantLabel,
+                style = MaterialTheme.typography.titleLarge,
+                color = OpenCtvColors.OnSurface,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+        }
         Spacer(Modifier.weight(1f))
         OpenCtvIconButton(
             icon = OpenCtvIcons.History,

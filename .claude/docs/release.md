@@ -14,9 +14,18 @@ adb connect 192.168.1.112:5555 && ANDROID_SERIAL=192.168.1.112:5555 ./gradlew :a
 adb connect 192.168.1.112:5555 && ANDROID_SERIAL=192.168.1.112:5555 ./gradlew :app:installRelease
 ```
 
-Deux applis côte à côte, chacune avec ses données : debug `com.openctv.browser.dev` (« OpenCTV Dev ») et release
-`com.openctv.browser` (« OpenCTV »). L'une n'écrase jamais l'autre. L'activité est `com.openctv.browser.MainActivity`
-dans les deux cas.
+Deux applis côte à côte, chacune avec ses données : debug `com.reach.browser.dev` (« Reach Dev ») et release
+`com.reach.browser` (« Reach »). L'une n'écrase jamais l'autre. L'activité est la classe
+`com.openctv.browser.MainActivity` dans les deux cas : elle se lance par
+`com.reach.browser/com.openctv.browser.MainActivity` (`com.reach.browser.dev/com.openctv.browser.MainActivity` en debug).
+
+**Pourquoi deux noms** : l'`applicationId` (`com.reach.browser`) est l'identifiant de l'app pour Android ; le
+`namespace` et les packages Kotlin (`com.openctv.browser`) désignent le code, qui garde le nom du dépôt. Seul le premier a
+changé avec le nom Reach. De même, les propriétés de signature restent `openctv.release.*` et la base `openctv.db`.
+
+Pour Android, Reach est donc une autre app qu'OpenCTV (`com.openctv.browser`) : les données d'une installation OpenCTV se
+copient à la main d'un paquet à l'autre, hors de l'app, puis OpenCTV se désinstalle. C'est pour cela que les noms de la
+base et des fichiers DataStore ne doivent pas changer.
 
 `installRelease` : R8, ressources réduites et Baseline Profile (`app/src/release/generated/baselineProfiles/`).
 
@@ -38,7 +47,7 @@ télécommande) :
 ANDROID_SERIAL=192.168.1.112:5555 ./gradlew :baselineprofile:connectedNonMinifiedReleaseAndroidTest
 ```
 
-- L'app profilée a son propre identifiant (`com.openctv.browser.profile`) : OpenCTV, ses favoris et ses réglages ne sont
+- L'app profilée a son propre identifiant (`com.reach.browser.profile`) : Reach, ses favoris et ses réglages ne sont
   pas touchés, rien à réinstaller.
 - Sur la TCL, Gradle signale « There were failing tests » alors que les 2 tests passent (`startup` et
   `journey`, 0 échec dans le rapport) : les sorties sont bien produites. La suite se fait avec

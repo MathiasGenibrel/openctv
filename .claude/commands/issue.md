@@ -4,7 +4,7 @@ argument-hint: <contexte / besoin à transformer en tâches>
 allowed-tools: Bash, Read, Write, Grep, Glob, WebFetch, AskUserQuestion
 ---
 
-Transforme un besoin en tâches claires et actionnables sur le projet **OpenCTV** (GitHub Issues, repo `MathiasGenibrel/openctv`).
+Transforme un besoin en tâches claires et actionnables sur le projet **Reach** (GitHub Issues, repo `MathiasGenibrel/openctv`).
 
 ## Contexte fourni
 `$ARGUMENTS`

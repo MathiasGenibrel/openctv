@@ -1,7 +1,8 @@
 # CLAUDE.md
 
-OpenCTV : navigateur web pour Android TV / Google TV, basé sur Android System WebView, pilotable entièrement à
-la télécommande, sans pub ni télémétrie. App Kotlin / Compose for TV (`com.openctv.browser`).
+Reach : navigateur web pour Android TV / Google TV, basé sur Android System WebView, pilotable entièrement à
+la télécommande, sans pub ni télémétrie. App Kotlin / Compose for TV (`applicationId` `com.reach.browser`). Le produit
+s'appelle Reach ; le dépôt, le `namespace` et le code gardent le nom `openctv`.
 
 Le code fait foi sur ce fichier.
 

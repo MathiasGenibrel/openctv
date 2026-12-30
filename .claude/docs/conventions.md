@@ -91,7 +91,7 @@ Un stockage DataStore ne suit pas cette forme de lecture : voir « Stockage loca
   refermé à l'ouverture, focus initial sur le choix qui n'engage à rien.
 - Pas de dépendance au tactile (`android.hardware.touchscreen` non requis dans le manifest).
 - **Veille** : `MainActivity` pose `FLAG_KEEP_SCREEN_ON` sur sa fenêtre, seul endroit qui le décide (accueil, menus, pages,
-  vidéo) : l'économiseur d'écran de la TV ne démarre jamais tant qu'OpenCTV est affiché. Pas de `WakeLock` ni de
+  vidéo) : l'économiseur d'écran de la TV ne démarre jamais tant que Reach est affiché. Pas de `WakeLock` ni de
   `keepScreenOn` par écran.
 - **Changement de configuration** (télécommande ou clavier Bluetooth qui se reconnecte, langue, densité) : déclaré dans
   `configChanges`, il ne recrée pas `MainActivity` et la page survit. Rien ne doit donc compter sur une recréation : une

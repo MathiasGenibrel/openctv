@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">OpenCTV</string>
+    <string name="app_name">Reach</string>
+    <!-- Mention à côté du logo de l'accueil : « Dev » dans le build debug. -->
+    <string name="app_variant_label" translatable="false"></string>
     <string name="home_title">Où va-t-on ce soir ?</string>
     <string name="home_settings">Réglages</string>
     <string name="home_history">Historique</string>
@@ -21,14 +23,14 @@
     <string name="browser_loading">Chargement de %1$s…</string>
     <string name="browser_error_title">Impossible d\'atteindre %1$s</string>
     <string name="browser_error_unreachable">Vérifiez la connexion de la TV, puis réessayez.</string>
-    <string name="browser_error_certificate">Le certificat de sécurité de ce site n\'est pas valide : OpenCTV a refusé de charger la page.</string>
+    <string name="browser_error_certificate">Le certificat de sécurité de ce site n\'est pas valide : Reach a refusé de charger la page.</string>
     <string name="browser_error_unknown">La page n\'a pas pu être chargée.</string>
     <string name="browser_error_stopped_title">La page a cessé de fonctionner</string>
     <string name="browser_error_stopped">Elle est sans doute trop lourde pour la TV. Réessayez, ou revenez à l\'accueil.</string>
     <string name="browser_error_file_title">Ce fichier ne peut pas être ouvert sur la TV</string>
-    <string name="browser_error_file">OpenCTV affiche des pages web et ne télécharge pas de fichiers (PDF, archives…).</string>
+    <string name="browser_error_file">Reach affiche des pages web et ne télécharge pas de fichiers (PDF, archives…).</string>
     <string name="browser_error_link_title">Cette adresse ne peut pas être ouverte sur la TV</string>
-    <string name="browser_error_link">Elle mène à une autre application : OpenCTV n\'affiche que des pages web.</string>
+    <string name="browser_error_link">Elle mène à une autre application : Reach n\'affiche que des pages web.</string>
     <string name="browser_error_password_title">Cette page demande un mot de passe</string>
     <string name="browser_error_password">Elle ne s\'affiche qu\'une fois connecté. Réessayez pour saisir le mot de passe, ou revenez à l\'accueil.</string>
     <string name="browser_error_retry">Réessayer</string>
@@ -56,7 +58,7 @@
     <!-- %1$s : site de la publicité -->
     <string name="browser_notice_ad_popup_refused">Page publicitaire bloquée : %1$s</string>
     <string name="browser_notice_setting_failed">Le réglage n\'a pas pu être enregistré.</string>
-    <string name="browser_notice_file_refused">Ce fichier ne peut pas être ouvert sur la TV : OpenCTV ne télécharge rien.</string>
+    <string name="browser_notice_file_refused">Ce fichier ne peut pas être ouvert sur la TV : Reach ne télécharge rien.</string>
     <string name="browser_notice_link_refused">Ce lien ne peut pas être ouvert sur la TV.</string>
     <string name="browser_notice_protected_media_refused">Vidéo protégée refusée pour %1$s. Actualisez la page pour choisir de nouveau.</string>
     <!-- Questions de la page : vidéo protégée (DRM), mot de passe HTTP -->
@@ -69,7 +71,7 @@
     <string name="page_question_media_allow_once">Autoriser cette fois</string>
     <string name="page_question_media_allow_always">Toujours autoriser sur cette TV</string>
     <string name="page_question_sign_in_title">Connexion à %1$s</string>
-    <string name="page_question_sign_in_text">Ce site demande un mot de passe. OpenCTV ne l\'enregistre pas : il sera oublié à la fermeture de l\'application.</string>
+    <string name="page_question_sign_in_text">Ce site demande un mot de passe. Reach ne l\'enregistre pas : il sera oublié à la fermeture de l\'application.</string>
     <string name="page_question_sign_in_clear">Page non chiffrée (HTTP) : le mot de passe part en clair, d\'autres personnes sur le réseau peuvent le lire.</string>
     <string name="page_question_sign_in_rejected">Nom d\'utilisateur ou mot de passe refusé par le site.</string>
     <string name="page_question_sign_in_user">Nom d\'utilisateur</string>
@@ -155,7 +157,7 @@
     </plurals>
     <string name="settings_default_badge">Par défaut</string>
     <string name="settings_no_tracking">Sans pistage</string>
-    <string name="settings_start_home">Écran d\'accueil OpenCTV</string>
+    <string name="settings_start_home">Écran d\'accueil Reach</string>
     <string name="settings_start_last">Reprendre la dernière page</string>
     <string name="settings_start_site">Un site précis</string>
     <string name="settings_start_site_unset">Choisir un favori ou saisir une adresse</string>
